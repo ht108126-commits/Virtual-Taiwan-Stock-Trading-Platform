@@ -1,0 +1,730 @@
+{% extends "base.html" %}
+
+{% block title %}新手指南與台股交易規則{% endblock %}
+
+{% block styles %}
+<style>
+    .guide-container {
+        max-width: 1200px;
+    }
+    .guide-hero {
+        background: linear-gradient(135deg, rgba(37, 99, 235, 0.08) 0%, rgba(14, 165, 233, 0.05) 100%);
+        border: 1px solid var(--border-color);
+        border-radius: 16px;
+    }
+    .guide-toc {
+        position: sticky;
+        top: 64px;
+        z-index: 20;
+        background-color: var(--bg-body);
+        padding: 0.55rem 0;
+        border-bottom: 1px solid var(--border-color);
+    }
+    .guide-toc-pill {
+        border-radius: 999px;
+        padding: 0.32rem 0.85rem;
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: var(--text-muted);
+        background-color: var(--bg-card);
+        border: 1px solid var(--border-color);
+        text-decoration: none;
+        white-space: nowrap;
+        transition: all 0.14s ease;
+    }
+    .guide-toc-pill:hover {
+        color: #ffffff;
+        background-color: var(--accent);
+        border-color: var(--accent);
+    }
+    .guide-section {
+        scroll-margin-top: 120px;
+    }
+    .step-num-badge {
+        width: 30px;
+        height: 30px;
+        border-radius: 10px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 700;
+        font-size: 0.86rem;
+        background-color: var(--accent-soft);
+        color: var(--accent);
+    }
+    .demo-book-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0.3rem 0.6rem;
+        border-radius: 6px;
+        font-size: 0.82rem;
+    }
+    .t2-timeline {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.9rem;
+    }
+    @media (max-width: 767.98px) {
+        .t2-timeline {
+            grid-template-columns: 1fr;
+        }
+    }
+    .t2-node {
+        background-color: var(--bg-subtle);
+        border: 1px solid var(--border-color);
+        border-radius: 12px;
+        padding: 0.9rem 1rem;
+    }
+    .quiz-option-btn {
+        text-align: left;
+        transition: all 0.14s ease;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container guide-container py-4">
+    <!-- 頂部 Hero 區 -->
+    <div class="guide-hero p-4 mb-3">
+        <div class="row align-items-center gy-3">
+            <div class="col-lg-8">
+                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill mb-2 px-3 py-1">
+                    <i class="bi bi-mortarboard-fill me-1"></i>台股新手投資學習手冊
+                </span>
+                <h2 class="fw-bold mb-2">從零開始學台股：操作導覽與基本交易規則</h2>
+                <p class="text-muted mb-0">
+                    本平台以 <strong>NT$ 1,000,000 虛擬本金</strong> 搭配台灣證交所真實五檔與 T+2 交割制度打造，讓你在無風險的環境中練習看盤、算成本與下單。
+                </p>
+            </div>
+            <div class="col-lg-4 d-flex flex-wrap justify-content-lg-end gap-2">
+                {% if is_authenticated %}
+                <a href="{{ url_for('trade', symbol='2330') }}" class="btn btn-primary rounded-3 px-3">
+                    <i class="bi bi-graph-up-arrow me-1"></i>台積電 (2330) 練習
+                </a>
+                <a href="{{ url_for('trade', symbol='0050') }}" class="btn btn-outline-primary rounded-3 px-3">
+                    0050 ETF 零股練習
+                </a>
+                {% else %}
+                <a href="{{ url_for('login') }}" class="btn btn-primary rounded-3 px-3">
+                    <i class="bi bi-person-plus-fill me-1"></i>免費開戶領取百萬模擬金
+                </a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- 快速跳轉列 -->
+    <div class="guide-toc d-flex align-items-center gap-2 overflow-auto mb-4">
+        <a href="#sec-steps" class="guide-toc-pill">1. 四步上手</a>
+        <a href="#sec-chart-book" class="guide-toc-pill">2. K線與五檔</a>
+        <a href="#sec-hours-lots" class="guide-toc-pill">3. 時間、單位與升降檔</a>
+        <a href="#sec-order-types" class="guide-toc-pill">4. 委託與撮合</a>
+        <a href="#sec-cost-t2" class="guide-toc-pill">5. 稅費與 T+2 交割</a>
+        <a href="#sec-calc" class="guide-toc-pill">6. 成本兩平試算</a>
+        <a href="#sec-quiz" class="guide-toc-pill">7. 觀念快測</a>
+    </div>
+
+    <!-- 1. 四步上手平台 -->
+    <section id="sec-steps" class="guide-section mb-5">
+        <h4 class="fw-bold mb-3"><i class="bi bi-signpost-split me-2 text-primary"></i>1. 四步驟上手本平台</h4>
+        <div class="row g-3">
+            <div class="col-sm-6 col-lg-3">
+                <div class="card h-100 p-3">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <span class="step-num-badge">1</span>
+                        <h6 class="fw-bold mb-0">註冊領百萬模擬金</h6>
+                    </div>
+                    <p class="small text-muted mb-0">使用 Email 或 Google 帳號登入，系統會立即配置 <strong>NT$ 1,000,000</strong> 虛擬交割戶資金。</p>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <div class="card h-100 p-3">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <span class="step-num-badge">2</span>
+                        <h6 class="fw-bold mb-0">搜代號看 K 線均線</h6>
+                    </div>
+                    <p class="small text-muted mb-0">到「即時下單與 K 線」輸入代號（如 <code>2330</code>）或中文股名（如 <code>台積電</code>），觀察日 K 與均線趨勢。</p>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <div class="card h-100 p-3">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <span class="step-num-badge">3</span>
+                        <h6 class="fw-bold mb-0">看真實五檔模擬下單</h6>
+                    </div>
+                    <p class="small text-muted mb-0">點擊五檔價格快速帶入限價，選擇整股（張）或零股（股），盤後還可送出預約掛單。</p>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <div class="card h-100 p-3">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <span class="step-num-badge">4</span>
+                        <h6 class="fw-bold mb-0">追蹤持股與 T+2 交割</h6>
+                    </div>
+                    <p class="small text-muted mb-0">回到「投資組合儀表板」查看持股佔比、未實現損益、T+2 待扣款日程與歷史報酬。</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 2. 新手看盤基礎：紅漲綠跌、K線與五檔 -->
+    <section id="sec-chart-book" class="guide-section mb-5">
+        <h4 class="fw-bold mb-3"><i class="bi bi-bar-chart-steps me-2 text-danger"></i>2. 看盤基礎：紅漲綠跌、K 線與最佳五檔</h4>
+        <div class="row g-3">
+            <!-- K 線圖解 -->
+            <div class="col-lg-7">
+                <div class="card h-100 p-3 p-lg-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h6 class="fw-bold mb-0">台股特有配色：紅漲綠跌 + K 線四個關鍵價位</h6>
+                        <div>
+                            <span class="badge badge-up rounded-pill">紅K = 漲</span>
+                            <span class="badge badge-down rounded-pill">綠K = 跌</span>
+                        </div>
+                    </div>
+                    <div class="row align-items-center g-3">
+                        <div class="col-sm-6 text-center">
+                            <svg viewBox="0 0 280 185" class="w-100" style="max-width: 280px;" aria-label="紅K與綠K結構圖解">
+                                <!-- 紅K (左) -->
+                                <line x1="70" y1="22" x2="70" y2="160" stroke="#e11d48" stroke-width="2.5" />
+                                <rect x="52" y="54" width="36" height="72" rx="3" fill="#e11d48" />
+                                <text x="70" y="15" text-anchor="middle" font-size="11" fill="currentColor" font-weight="600">最高價</text>
+                                <text x="102" y="58" font-size="11" fill="#e11d48" font-weight="700">收盤價</text>
+                                <text x="102" y="128" font-size="11" fill="currentColor">開盤價</text>
+                                <text x="70" y="176" text-anchor="middle" font-size="11" fill="currentColor">最低價 (紅K收漲)</text>
+
+                                <!-- 綠K (右) -->
+                                <line x1="205" y1="22" x2="205" y2="160" stroke="#059669" stroke-width="2.5" />
+                                <rect x="187" y="54" width="36" height="72" rx="3" fill="#059669" />
+                                <text x="205" y="15" text-anchor="middle" font-size="11" fill="currentColor" font-weight="600">最高價</text>
+                                <text x="139" y="58" font-size="11" fill="currentColor">開盤價</text>
+                                <text x="139" y="128" font-size="11" fill="#059669" font-weight="700">收盤價</text>
+                                <text x="205" y="176" text-anchor="middle" font-size="11" fill="currentColor">最低價 (綠K收跌)</text>
+                            </svg>
+                        </div>
+                        <div class="col-sm-6 small">
+                            <ul class="list-unstyled mb-0 d-grid gap-2">
+                                <li><strong class="text-up">台灣 vs 美股差異</strong>：歐美市場習慣「綠漲紅跌」，台股與多數亞洲市場則是「<strong>紅漲綠跌</strong>」。</li>
+                                <li><strong>上／下影線</strong>：代表盤中曾經衝過的高點或殺過的低點，最後拉回形成細線。</li>
+                                <li><strong>MA 均線（移動平均線）</strong>：
+                                    <div class="mt-1 d-grid gap-1 text-muted">
+                                        <span><span class="badge" style="background:#f59e0b;">MA5</span> 近 5 個交易日均價（週線）</span>
+                                        <span><span class="badge" style="background:#3b82f6;">MA20</span> 近 20 日均價（月線，短期趨勢參考）</span>
+                                        <span><span class="badge" style="background:#a855f7;">MA60</span> 近 60 日均價（季線，中期生命線）</span>
+                                    </div>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 最佳五檔圖解 -->
+            <div class="col-lg-5">
+                <div class="card h-100 p-3 p-lg-4">
+                    <h6 class="fw-bold mb-2">如何看「最佳五檔」決定出價？</h6>
+                    <p class="small text-muted mb-2">五檔顯示市場上最接近成交價的 5 筆掛單：</p>
+                    <div class="surface-subtle rounded-3 p-2 mono mb-3">
+                        <div class="demo-book-row text-down"><span>賣2</span><span>2,155.00</span><span>1,264 張</span></div>
+                        <div class="demo-book-row text-down fw-bold" style="background: rgba(5,150,105,0.1);">
+                            <span>賣1 (外盤)</span><span>2,150.00</span><span>919 張</span>
+                        </div>
+                        <div class="text-center small text-muted py-1 border-top border-bottom my-1">▲ 想<strong>馬上買到</strong>，出價需 ≥ 賣1</div>
+                        <div class="demo-book-row text-up fw-bold" style="background: rgba(225,29,72,0.1);">
+                            <span>買1 (內盤)</span><span>2,145.00</span><span>190 張</span>
+                        </div>
+                        <div class="demo-book-row text-up"><span>買2</span><span>2,140.00</span><span>110 張</span></div>
+                    </div>
+                    <div class="small text-muted">
+                        • 若你掛買 <code>2,145</code>（低於賣 1），單子會先在「委買池」排隊等賣方降價。<br>
+                        • 若買量超過賣 1 的 <code>919 張</code>，多出的量會繼續往上吃掉賣 2（稱為<strong>穿價成交</strong>）。
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 3. 交易時間、整股vs零股、升降單位 -->
+    <section id="sec-hours-lots" class="guide-section mb-5">
+        <h4 class="fw-bold mb-3"><i class="bi bi-clock-history me-2 text-primary"></i>3. 交易時間、交易單位與升降級距</h4>
+        <div class="row g-3 mb-3">
+            <!-- 交易時段 -->
+            <div class="col-lg-7">
+                <div class="card h-100 overflow-hidden">
+                    <div class="card-header py-2 px-3 fw-bold">台股開盤時間表（週一至週五，國定假日休市）</div>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 small">
+                            <thead>
+                                <tr>
+                                    <th class="ps-3">時段 (台北時間)</th>
+                                    <th>盤別與撮合方式</th>
+                                    <th class="pe-3">本平台規則</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td class="ps-3 mono fw-bold">08:30 ~ 09:00</td>
+                                    <td>開盤前試撮（集合競價）</td>
+                                    <td class="pe-3">僅收 ROD 限價單，09:00 開盤撮合</td>
+                                </tr>
+                                <tr>
+                                    <td class="ps-3 mono fw-bold text-up">09:00 ~ 13:25</td>
+                                    <td><strong>整股盤中逐筆交易</strong></td>
+                                    <td class="pe-3">即刻依真實五檔撮合，支援限/市價</td>
+                                </tr>
+                                <tr>
+                                    <td class="ps-3 mono fw-bold">13:25 ~ 13:30</td>
+                                    <td>收盤集合競價（5 分鐘）</td>
+                                    <td class="pe-3">僅收 ROD 限價單，13:30 收盤價撮合</td>
+                                </tr>
+                                <tr>
+                                    <td class="ps-3 mono fw-bold text-primary">09:10 ~ 13:30</td>
+                                    <td><strong>盤中零股交易</strong>（每 5 秒撮合）</td>
+                                    <td class="pe-3">僅支援 ROD 限價單（1~999 股）</td>
+                                </tr>
+                                <tr>
+                                    <td class="ps-3 mono fw-bold text-muted">13:30 後／週末</td>
+                                    <td>盤後／休市預約期</td>
+                                    <td class="pe-3">可下預約單，下個開盤日自動送出撮合</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 整股 vs 零股 + 漲跌幅 -->
+            <div class="col-lg-5 d-flex flex-column gap-3">
+                <div class="card p-3">
+                    <h6 class="fw-bold mb-2">交易單位：整股 (1張) vs 零股 (1~999股)</h6>
+                    <div class="row g-2 small">
+                        <div class="col-6">
+                            <div class="surface-subtle p-2 rounded-3 h-100">
+                                <div class="fw-bold text-primary mb-1">整股（1 張 = 1,000 股）</div>
+                                <div class="text-muted">股價 2,000 元買 1 張需要約 <strong>200 萬元</strong>，適合資金較充足時；單筆最多 499 張。</div>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="surface-subtle p-2 rounded-3 h-100">
+                                <div class="fw-bold text-success mb-1">零股（1 ~ 999 股）</div>
+                                <div class="text-muted">小資首選！例如買 <strong>10 股台積電</strong>只要 2 萬多元，同樣能參與公司成長。</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="card p-3 flex-grow-1">
+                    <h6 class="fw-bold mb-1">每日漲跌幅限制：±10%</h6>
+                    <p class="small text-muted mb-0">
+                        台股設有個股「保護天花板與地板」：以前一交易日收盤價為基準，當日股價最多上漲 <strong>+10%（漲停）</strong>、最多下跌 <strong>-10%（跌停）</strong>，不會像美股單日出現無限漲跌。
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 升降單位 (Tick Size) 速查表 -->
+        <div class="card overflow-hidden">
+            <div class="card-header py-2 px-3 d-flex justify-content-between align-items-center">
+                <span class="fw-bold">台股價格最小跳動單位 (Tick Size) 速查表</span>
+                <span class="small text-muted">委託價必須是該區間「每檔金額」的整數倍</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0 text-center small">
+                    <thead>
+                        <tr>
+                            <th>股價級距</th>
+                            <th>&lt; 10 元</th>
+                            <th>10 ~ 50 元</th>
+                            <th>50 ~ 100 元</th>
+                            <th>100 ~ 500 元</th>
+                            <th>500 ~ 1,000 元</th>
+                            <th>≥ 1,000 元</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td class="fw-bold">一般股票</td>
+                            <td class="mono">0.01 元</td>
+                            <td class="mono">0.05 元</td>
+                            <td class="mono">0.10 元</td>
+                            <td class="mono">0.50 元</td>
+                            <td class="mono">1.00 元</td>
+                            <td class="mono text-primary fw-bold">5.00 元</td>
+                        </tr>
+                        <tr>
+                            <td class="fw-bold">ETF (00 開頭)</td>
+                            <td class="mono">0.01 元</td>
+                            <td class="mono">0.01 元</td>
+                            <td class="mono text-success fw-bold" colspan="4">50 元以上一律為 0.05 元（例：0050、0056）</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- 4. 委託與撮合條件 -->
+    <section id="sec-order-types" class="guide-section mb-5">
+        <h4 class="fw-bold mb-3"><i class="bi bi-sliders me-2 text-primary"></i>4. 下單選項解析：限價 / 市價 與 ROD / IOC / FOK</h4>
+        <div class="row g-3">
+            <div class="col-lg-5">
+                <div class="card h-100 p-3">
+                    <h6 class="fw-bold mb-2">價格方式：我要出多少錢？</h6>
+                    <div class="surface-subtle p-2 rounded-3 mb-2 small">
+                        <div class="fw-bold text-primary">限價單（LIMIT）— 新手最推薦</div>
+                        <div class="text-muted">自己指定最高買進價或最低賣出價（例如限制買在 1,000 元以下），絕對不會買貴或賣便宜。</div>
+                    </div>
+                    <div class="surface-subtle p-2 rounded-3 small">
+                        <div class="fw-bold text-warning">市價單（MARKET）— 追求速度</div>
+                        <div class="text-muted">不設價格，直接依市場當下五檔價格「穿價成交」。流動性差時可能有滑價風險（盤後與零股不支援）。</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-7">
+                <div class="card h-100 overflow-hidden">
+                    <div class="card-header py-2 px-3 fw-bold">委託條件（Time in Force）：這張單有效多久？</div>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 small">
+                            <thead>
+                                <tr>
+                                    <th class="ps-3">條件</th>
+                                    <th>白話意思</th>
+                                    <th class="pe-3">未立刻全部成交會怎樣？</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td class="ps-3 mono fw-bold text-primary">ROD</td>
+                                    <td>當日有效 (Rest of Day)</td>
+                                    <td class="pe-3">沒成交的股數留在委託池排隊，直到今日收盤 (13:35) 自動取消並退還圈存額度。</td>
+                                </tr>
+                                <tr>
+                                    <td class="ps-3 mono fw-bold text-warning">IOC</td>
+                                    <td>立即成交否則取消</td>
+                                    <td class="pe-3">立刻吃掉對手五檔能成交的量，<strong>沒成交的剩餘股數馬上取消</strong>，不排隊。</td>
+                                </tr>
+                                <tr>
+                                    <td class="ps-3 mono fw-bold text-danger">FOK</td>
+                                    <td>全部成交否則取消</td>
+                                    <td class="pe-3">若對手五檔數量不夠讓你「一次全數成交」，<strong>整張單直接取消</strong>（要嘛全成，要嘛歸零）。</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 5. 交易成本與 T+2 交割制度 -->
+    <section id="sec-cost-t2" class="guide-section mb-5">
+        <h4 class="fw-bold mb-3"><i class="bi bi-cash-coin me-2 text-warning"></i>5. 交易成本（手續費／證交稅）與 T+2 交割制度</h4>
+        <div class="row g-3 mb-3">
+            <div class="col-md-6">
+                <div class="card h-100 p-3">
+                    <h6 class="fw-bold mb-2">券商手續費（買進 &amp; 賣出都要付）</h6>
+                    <div class="fs-5 fw-bold mono text-primary mb-1">成交金額 × 0.1425% × {{ (fee_discount * 10)|round(1) }} 折</div>
+                    <p class="small text-muted mb-0">
+                        • 本平台預設主流電子下單 <strong>{{ (fee_discount * 10)|round(1) }} 折</strong>。<br>
+                        • <strong>最低門檻</strong>：整股單筆不足 20 元以 <strong>NT$ 20</strong> 計；零股單筆最低 <strong>NT$ 1</strong>。
+                    </p>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card h-100 p-3">
+                    <h6 class="fw-bold mb-2">證券交易稅（只有「賣出」才要付）</h6>
+                    <div class="d-flex gap-4 mb-1">
+                        <div>
+                            <span class="small text-muted d-block">一般上市櫃股票</span>
+                            <span class="fs-5 fw-bold mono text-down">0.3%</span>
+                        </div>
+                        <div>
+                            <span class="small text-muted d-block">ETF (如 0050 / 00878)</span>
+                            <span class="fs-5 fw-bold mono text-success">0.1%</span>
+                        </div>
+                    </div>
+                    <p class="small text-muted mb-0">買進免證交稅；ETF 證交稅只有一般股票的三分之一，這也是新手常選 ETF 的原因之一。</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="card p-3 p-lg-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h6 class="fw-bold mb-0"><i class="bi bi-calendar2-check me-2 text-info"></i>什麼是「T+2 交割制度」與「違約交割」？</h6>
+                <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 rounded-pill">
+                    若今日成交，扣款日為 {{ next_t2_info.settlement_date }} ({{ next_t2_info.settlement_weekday }}) 09:00
+                </span>
+            </div>
+            <div class="t2-timeline mb-3">
+                <div class="t2-node">
+                    <div class="badge bg-primary mb-1">T 日（成交當日）</div>
+                    <div class="fw-bold small mb-1">先扣「可用購買力」、股票即刻入庫</div>
+                    <div class="small text-muted">交割戶存款數字當下還沒變，但系統會先記住待付／待收金額，避免重複超買；同一天買賣會先「軋差相抵」。</div>
+                </div>
+                <div class="t2-node">
+                    <div class="badge bg-secondary mb-1">T+1 營業日</div>
+                    <div class="fw-bold small mb-1">準備資金期（跳過六日與國定假日）</div>
+                    <div class="small text-muted">真實投資時務必在 T+1 營業日結束前，確認銀行交割戶存款足夠支付買股款項。</div>
+                </div>
+                <div class="t2-node">
+                    <div class="badge bg-warning text-dark mb-1">T+2 營業日 09:00</div>
+                    <div class="fw-bold small mb-1">銀行自動扣款／入帳</div>
+                    <div class="small text-muted">上午 9 點自動從交割戶扣買進款、匯入賣出款。若屆時存款不足就會發生<strong>違約交割</strong>（真實市場會有嚴重信用處分）。</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 6. 互動式成本與損益兩平試算器 -->
+    <section id="sec-calc" class="guide-section mb-5">
+        <div class="card p-3 p-lg-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h4 class="fw-bold mb-1"><i class="bi bi-calculator-fill me-2 text-primary"></i>6. 買賣成本與損益兩平試算器</h4>
+                    <p class="small text-muted mb-0">買股票不是漲超過買價就賺錢，還得把來回手續費與證交稅賺回來！自己調調看：</p>
+                </div>
+                <div class="btn-group btn-group-sm" role="group">
+                    <button type="button" class="btn btn-primary active" id="calcKindStock" onclick="setCalcKind(false)">一般股 (稅 0.3%)</button>
+                    <button type="button" class="btn btn-outline-secondary" id="calcKindEtf" onclick="setCalcKind(true)">ETF (稅 0.1%)</button>
+                </div>
+            </div>
+
+            <div class="row g-3 align-items-end mb-3">
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-bold">買進價 (NT$)</label>
+                    <input type="number" step="0.05" min="0.01" class="form-control mono fw-bold" id="calcBuyPrice" value="100">
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-bold">預計賣出價 (NT$)</label>
+                    <input type="number" step="0.05" min="0.01" class="form-control mono fw-bold" id="calcSellPrice" value="102">
+                </div>
+                <div class="col-8 col-md-4">
+                    <label class="form-label small fw-bold">交易股數 (1 張 = 1,000 股)</label>
+                    <input type="number" step="1" min="1" max="499000" class="form-control mono fw-bold" id="calcShares" value="1000">
+                </div>
+                <div class="col-4 col-md-2 d-flex gap-1">
+                    <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" onclick="document.getElementById('calcShares').value=1000; runCostCalc();">1張</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" onclick="document.getElementById('calcShares').value=100; runCostCalc();">100股</button>
+                </div>
+            </div>
+
+            <div class="row g-2 text-center">
+                <div class="col-6 col-lg-2">
+                    <div class="surface-subtle p-2 rounded-3 h-100">
+                        <span class="small text-muted d-block">買進升降單位</span>
+                        <strong class="mono" id="calcTickOut">0.50 元</strong>
+                    </div>
+                </div>
+                <div class="col-6 col-lg-2">
+                    <div class="surface-subtle p-2 rounded-3 h-100">
+                        <span class="small text-muted d-block">買進總成本</span>
+                        <strong class="mono" id="calcBuyTotalOut">NT$ 0</strong>
+                    </div>
+                </div>
+                <div class="col-6 col-lg-2">
+                    <div class="surface-subtle p-2 rounded-3 h-100">
+                        <span class="small text-muted d-block">手續費 (買+賣)</span>
+                        <strong class="mono" id="calcFeesOut">NT$ 0</strong>
+                    </div>
+                </div>
+                <div class="col-6 col-lg-2">
+                    <div class="surface-subtle p-2 rounded-3 h-100">
+                        <span class="small text-muted d-block">賣出證交稅</span>
+                        <strong class="mono" id="calcTaxOut">NT$ 0</strong>
+                    </div>
+                </div>
+                <div class="col-6 col-lg-2">
+                    <div class="surface-subtle p-2 rounded-3 h-100">
+                        <span class="small text-muted d-block">損益兩平賣價</span>
+                        <strong class="mono text-primary" id="calcBreakevenOut">NT$ 0</strong>
+                    </div>
+                </div>
+                <div class="col-6 col-lg-2">
+                    <div class="surface-subtle p-2 rounded-3 h-100">
+                        <span class="small text-muted d-block">預估淨損益</span>
+                        <strong class="mono" id="calcNetPnlOut">NT$ 0</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 7. 新手觀念快測 -->
+    <section id="sec-quiz" class="guide-section mb-4">
+        <div class="card p-3 p-lg-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h4 class="fw-bold mb-1"><i class="bi bi-patch-check-fill me-2 text-success"></i>7. 新手觀念 5 題快測</h4>
+                    <p class="small text-muted mb-0">全部答完再開始模擬下單，最不容易踩坑！</p>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-primary bg-opacity-10 text-primary rounded-pill px-3 py-2 mono" id="quizScoreBadge">進度 0 / 5 · 答對 0 題</span>
+                    <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" onclick="resetQuiz()">重置</button>
+                </div>
+            </div>
+            <div id="quizContainer" class="d-grid gap-3"></div>
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const FEE_DISCOUNT = {{ fee_discount | tojson }};
+    let calcIsEtf = false;
+
+    function getGuideTickSize(price, isEtf) {
+        const p = Number(price) || 0;
+        if (isEtf) return p < 50 ? 0.01 : 0.05;
+        if (p < 10) return 0.01;
+        if (p < 50) return 0.05;
+        if (p < 100) return 0.1;
+        if (p < 500) return 0.5;
+        if (p < 1000) return 1.0;
+        return 5.0;
+    }
+
+    function calcFee(gross, shares) {
+        if (gross <= 0 || shares <= 0) return 0;
+        const minFee = shares < 1000 ? 1 : 20;
+        return Math.max(minFee, Math.floor(gross * 0.001425 * FEE_DISCOUNT));
+    }
+
+    function setCalcKind(isEtf) {
+        calcIsEtf = Boolean(isEtf);
+        document.getElementById('calcKindStock').className = calcIsEtf ? 'btn btn-outline-secondary' : 'btn btn-primary active';
+        document.getElementById('calcKindEtf').className = calcIsEtf ? 'btn btn-primary active' : 'btn btn-outline-secondary';
+        runCostCalc();
+    }
+
+    function runCostCalc() {
+        const buyP = Math.max(0.01, parseFloat(document.getElementById('calcBuyPrice').value) || 0);
+        const sellP = Math.max(0.01, parseFloat(document.getElementById('calcSellPrice').value) || 0);
+        const shares = Math.max(1, parseInt(document.getElementById('calcShares').value, 10) || 1);
+
+        const buyGross = buyP * shares;
+        const sellGross = sellP * shares;
+        const buyFee = calcFee(buyGross, shares);
+        const sellFee = calcFee(sellGross, shares);
+        const taxRate = calcIsEtf ? 0.001 : 0.003;
+        const tax = Math.floor(sellGross * taxRate);
+
+        const buyTotal = Math.round(buyGross + buyFee);
+        const sellNet = Math.round(sellGross - sellFee - tax);
+        const netPnl = sellNet - buyTotal;
+        const pnlPct = buyTotal > 0 ? (netPnl / buyTotal) * 100 : 0;
+
+        // 粗估損益兩平價（含手續費最低門檻反推與標準比例取大）
+        const approxRateBe = (buyP * (1 + 0.001425 * FEE_DISCOUNT)) / (1 - 0.001425 * FEE_DISCOUNT - taxRate);
+        const minFeeBe = (buyTotal + (shares < 1000 ? 1 : 20)) / (shares * (1 - taxRate));
+        const breakeven = Math.max(approxRateBe, minFeeBe);
+
+        document.getElementById('calcTickOut').textContent = `${getGuideTickSize(buyP, calcIsEtf)} 元`;
+        document.getElementById('calcBuyTotalOut').textContent = `NT$ ${buyTotal.toLocaleString()}`;
+        document.getElementById('calcFeesOut').textContent = `NT$ ${(buyFee + sellFee).toLocaleString()}`;
+        document.getElementById('calcTaxOut').textContent = `NT$ ${tax.toLocaleString()}`;
+        document.getElementById('calcBreakevenOut').textContent = `NT$ ${breakeven.toFixed(2)}`;
+
+        const pnlEl = document.getElementById('calcNetPnlOut');
+        const sign = netPnl > 0 ? '+' : (netPnl < 0 ? '-' : '');
+        const pctSign = pnlPct > 0 ? '+' : '';
+        pnlEl.textContent = `${sign}NT$ ${Math.abs(netPnl).toLocaleString()} (${pctSign}${pnlPct.toFixed(2)}%)`;
+        pnlEl.className = `mono ${netPnl > 0 ? 'text-up' : (netPnl < 0 ? 'text-down' : '')}`;
+    }
+
+    ['calcBuyPrice', 'calcSellPrice', 'calcShares'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('input', runCostCalc);
+    });
+    runCostCalc();
+
+    // 5 題互動快測
+    const QUIZ_ITEMS = [
+        {
+            q: '1. 在台灣買「1 張」整股股票，實際上是買進多少股？',
+            options: ['100 股', '500 股', '1,000 股'],
+            ans: 2,
+            exp: '台股 1 張固定為 1,000 股；1 ~ 999 股則稱為零股。'
+        },
+        {
+            q: '2. 看台股走勢圖與五檔時，「紅色」和「綠色」分別代表什麼？',
+            options: ['紅漲綠跌', '綠漲紅跌', '紅色代表只能賣出'],
+            ans: 0,
+            exp: '台股採「紅漲綠跌」，買方委託價也常用紅色標示、賣方用綠色標示。'
+        },
+        {
+            q: '3. 賣出一般上市櫃股票與 ETF（如 0050），證券交易稅各是多少？',
+            options: ['兩者都是 0.3%', '一般股 0.3%、ETF 0.1%', '買進跟賣出都要付 0.3%'],
+            ans: 1,
+            exp: '證券交易稅僅在「賣出」時課徵，一般股票為 0.3%，ETF 優惠為 0.1%。'
+        },
+        {
+            q: '4. 若希望「對手盤數量不夠我一次全數成交，就整張取消」，應選擇哪一種條件？',
+            options: ['ROD', 'IOC', 'FOK'],
+            ans: 2,
+            exp: 'FOK（Fill or Kill）要求立即全部成交，否則整筆取消；IOC 則允許部分成交後取消剩餘量。'
+        },
+        {
+            q: '5. 台股「T+2 交割制度」會在什麼時候從銀行交割戶正式扣款／入帳？',
+            options: ['下單成交的那一秒鐘', '成交後第 2 個營業日上午 09:00', '每個月月底統一扣款'],
+            ans: 1,
+            exp: 'T 日成交當下先扣「可用購買力」，實際銀行交割戶扣款／入帳則於 T+2 營業日 09:00 進行。'
+        }
+    ];
+
+    const quizAnswers = {};
+
+    function renderQuiz() {
+        const box = document.getElementById('quizContainer');
+        if (!box) return;
+        let answeredCount = 0;
+        let correctCount = 0;
+
+        box.innerHTML = QUIZ_ITEMS.map((item, qIdx) => {
+            const picked = quizAnswers[qIdx];
+            const hasPicked = picked !== undefined;
+            if (hasPicked) {
+                answeredCount += 1;
+                if (picked === item.ans) correctCount += 1;
+            }
+            const optsHtml = item.options.map((optText, oIdx) => {
+                let btnCls = 'btn btn-outline-secondary quiz-option-btn btn-sm py-2 px-3';
+                if (hasPicked) {
+                    if (oIdx === item.ans) {
+                        btnCls = 'btn btn-success quiz-option-btn btn-sm py-2 px-3';
+                    } else if (oIdx === picked) {
+                        btnCls = 'btn btn-danger quiz-option-btn btn-sm py-2 px-3';
+                    }
+                }
+                return `<button type="button" class="${btnCls}" onclick="pickQuiz(${qIdx}, ${oIdx})" ${hasPicked ? 'disabled' : ''}>${optText}</button>`;
+            }).join('');
+
+            const expHtml = hasPicked
+                ? `<div class="mt-2 small ${picked === item.ans ? 'text-success' : 'text-danger'} fw-semibold">
+                       <i class="bi ${picked === item.ans ? 'bi-check-circle-fill' : 'bi-info-circle-fill'} me-1"></i>
+                       ${picked === item.ans ? '答對了！' : '再想一下：'}${item.exp}
+                   </div>`
+                : '';
+
+            return `<div class="surface-subtle p-3 rounded-3">
+                <div class="fw-bold small mb-2">${item.q}</div>
+                <div class="d-flex flex-wrap gap-2">${optsHtml}</div>
+                ${expHtml}
+            </div>`;
+        }).join('');
+
+        document.getElementById('quizScoreBadge').textContent = `進度 ${answeredCount} / ${QUIZ_ITEMS.length} · 答對 ${correctCount} 題`;
+    }
+
+    function pickQuiz(qIdx, oIdx) {
+        quizAnswers[qIdx] = oIdx;
+        renderQuiz();
+    }
+
+    function resetQuiz() {
+        Object.keys(quizAnswers).forEach(k => delete quizAnswers[k]);
+        renderQuiz();
+    }
+
+    renderQuiz();
+</script>
+{% endblock %}

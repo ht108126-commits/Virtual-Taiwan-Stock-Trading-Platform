@@ -1,0 +1,112 @@
+rules_version = '2';
+
+// ============================================================================
+// Stock Trader (TW Virtual Trader) - Cloud Firestore Security Rules
+// Project: stock-trader-5602a | Database: (default) | Edition: Standard
+// ============================================================================
+//
+// SECURITY ARCHITECTURE: SERVER-ONLY ACCESS MODEL (ZERO CLIENT ACCESS)
+// ----------------------------------------------------------------------------
+// 1. Authentication Flow:
+//    The web frontend (`templates/login.html`) loads ONLY the Firebase Auth
+//    Compat SDK (`firebase-app-compat.js` and `firebase-auth-compat.js`) to
+//    sign in / sign up users and obtain a short-lived Firebase ID Token, which
+//    it submits to the Flask backend endpoint `POST /api/session-login`.
+//
+// 2. Exclusive Server-Side Database Access:
+//    ALL Cloud Firestore reads, queries, and ACID trade transactions are
+//    performed exclusively by the Python Flask backend (`firebase_db.py`) via
+//    the `firebase-admin` SDK authenticated with a Service Account.
+//    Because Service Accounts authenticate via Google Cloud IAM, backend
+//    operations bypass Firestore Security Rules by design.
+//
+// 3. Complete Client-Side Lockdown:
+//    Direct browser/client-side Firestore SDK or REST API access is NOT used
+//    anywhere in this application and is unconditionally DENIED (`if false;`)
+//    for every collection and document. This prevents untrusted clients using
+//    the public Firebase Web API key from:
+//      - Reading user PII (`email`) or portfolio/ledger records directly
+//      - Tampering with `cash_balance` (e.g., self-crediting virtual NTD)
+//      - Forging, modifying, or deleting `holdings` or `transactions`
+//      - Bypassing server-side quote lookup, fee/tax rules, or ACID checks
+//      - Injecting extraneous fields or 1MB resource-exhaustion payloads
+//
+// ============================================================================
+// Assumed Data Model (Canonical Server Schema in firebase_db.py)
+// ============================================================================
+//
+// Collection: users
+// Document ID: {uid} (Firebase Auth UID)
+// Fields:
+//   - uid: string (required, immutable, matches {uid}, 1..128 chars)
+//   - email: string (required, valid email format, 3..254 chars)
+//   - cash_balance: number (required, >= 0; initialized to 1000000.0 NTD)
+//   - created_at: timestamp (required, immutable, server timestamp)
+//
+// Subcollection: users/{uid}/holdings
+// Document ID: {symbolDoc} (symbol with '.' replaced by '_', e.g. '2330_TW')
+// Fields:
+//   - symbol: string (required, 1..20 chars, e.g. '2330.TW')
+//   - total_quantity: int (required, > 0; doc deleted by server when == 0)
+//   - average_cost: number (required, >= 0)
+//   - updated_at: timestamp (required, server timestamp)
+//
+// Subcollection: users/{uid}/transactions
+// Document ID: {txId} (Firestore auto-generated document ID)
+// Fields:
+//   - symbol: string (required, 1..20 chars)
+//   - type: string (required, enum: 'BUY' | 'SELL')
+//   - quantity: int (required, > 0)
+//   - price: number (required, > 0)
+//   - total_amount: number (required, > 0)
+//   - fee: number (required, >= 0)
+//   - tax: number (required, >= 0)
+//   - net_amount: number (required)
+//   - realized_pnl: number | null (required key; null for 'BUY', number for 'SELL')
+//   - timestamp: timestamp (required, immutable, server timestamp)
+//
+// Collection: _health
+// Document ID: _ping
+// Description:
+//   Internal server startup connectivity probe (`firebase_db.py`), read
+//   exclusively via `firebase-admin`.
+//
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // User profile & virtual cash balance (`users/{uid}`)
+    // All direct client reads and writes are denied:
+    //   - Prevents PII (`email`) and balance exposure outside Flask session
+    //   - Prevents client-side tampering with `cash_balance` or `uid`
+    match /users/{uid} {
+      allow read, write: if false;
+
+      // User stock holdings (`users/{uid}/holdings/{symbolDoc}`)
+      // All direct client reads and writes are denied:
+      //   - Prevents share minting, cost-basis manipulation, or deletion
+      match /holdings/{symbolDoc} {
+        allow read, write: if false;
+      }
+
+      // Trade execution ledger (`users/{uid}/transactions/{txId}`)
+      // All direct client reads and writes are denied:
+      //   - Prevents forged trades, altered prices/fees/taxes, or deletion
+      match /transactions/{txId} {
+        allow read, write: if false;
+      }
+    }
+
+    // Internal server health check probe (`_health/_ping`)
+    // Accessed exclusively by `firebase-admin` during Flask initialization.
+    match /_health/{docId} {
+      allow read, write: if false;
+    }
+
+    // Explicit root-level default-deny catch-all for any unmapped path
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Stock Trader",
+        "supportEmail": "ht108126@gmail.com",
+        "authorizedRedirectUris": [
+          "https://stock-trader-5602a.firebaseapp.com/__/auth/handler",
+          "http://localhost:5000/__/auth/handler"
+        ]
+      }
+    }
+  }
+}

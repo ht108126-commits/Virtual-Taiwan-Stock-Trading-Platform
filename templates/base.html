@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="zh-TW" data-theme="light" data-bs-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}台股虛擬交易平台{% endblock %} - TW Virtual Trader</title>
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('tw_theme');
+                var theme = (saved === 'dark' || saved === 'light') ? saved : 'light';
+                document.documentElement.setAttribute('data-theme', theme);
+                document.documentElement.setAttribute('data-bs-theme', theme);
+            } catch (e) {}
+        })();
+    </script>
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Roboto+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        :root,
+        [data-theme="light"] {
+            --bg-body: #f1f5f9;
+            --bg-card: #ffffff;
+            --bg-subtle: #f8fafc;
+            --bg-hover: #f1f5f9;
+            --border-color: #e2e8f0;
+            --text-main: #0f172a;
+            --text-muted: #64748b;
+            --tw-red: #e11d48;
+            --tw-green: #059669;
+            --tw-red-bg: rgba(225, 29, 72, 0.08);
+            --tw-green-bg: rgba(5, 150, 105, 0.08);
+            --accent: #2563eb;
+            --accent-soft: rgba(37, 99, 235, 0.1);
+            --card-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 16px rgba(15, 23, 42, 0.03);
+            --card-shadow-hover: 0 8px 24px rgba(15, 23, 42, 0.08);
+        }
+
+        [data-theme="dark"] {
+            --bg-body: #0b1120;
+            --bg-card: #111827;
+            --bg-subtle: #1e293b;
+            --bg-hover: #1f2937;
+            --border-color: #1f2937;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --tw-red: #f43f5e;
+            --tw-green: #10b981;
+            --tw-red-bg: rgba(244, 63, 94, 0.14);
+            --tw-green-bg: rgba(16, 185, 129, 0.14);
+            --accent: #3b82f6;
+            --accent-soft: rgba(59, 130, 246, 0.16);
+            --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 4px 16px rgba(0, 0, 0, 0.25);
+            --card-shadow-hover: 0 10px 28px rgba(0, 0, 0, 0.45);
+        }
+
+        body {
+            font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-body);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            transition: background-color 0.2s ease, color 0.2s ease;
+        }
+
+        .mono {
+            font-family: 'Roboto Mono', monospace;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: -0.02em;
+        }
+
+        /* 台股漲跌專用配色：紅漲綠跌 */
+        .text-up {
+            color: var(--tw-red) !important;
+            font-weight: 600;
+        }
+        .text-down {
+            color: var(--tw-green) !important;
+            font-weight: 600;
+        }
+        .badge-up {
+            background-color: var(--tw-red);
+            color: #ffffff;
+        }
+        .badge-down {
+            background-color: var(--tw-green);
+            color: #ffffff;
+        }
+        .bg-up-light {
+            background-color: var(--tw-red-bg) !important;
+        }
+        .bg-down-light {
+            background-color: var(--tw-green-bg) !important;
+        }
+
+        /* 導覽列樣式 */
+        .app-navbar {
+            background: linear-gradient(135deg, #0b1120 0%, #1e293b 100%);
+            border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+            backdrop-filter: blur(8px);
+        }
+
+        .navbar-brand {
+            font-weight: 700;
+            letter-spacing: -0.3px;
+        }
+
+        .brand-logo-box {
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #f59e0b 0%, #ef4444 100%);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: #ffffff;
+            box-shadow: 0 2px 8px rgba(245, 158, 11, 0.3);
+        }
+
+        .nav-pill-link {
+            border-radius: 999px;
+            padding: 0.42rem 0.95rem !important;
+            color: #cbd5e1 !important;
+            font-size: 0.9rem;
+            font-weight: 500;
+            transition: all 0.16s ease;
+        }
+
+        .nav-pill-link:hover {
+            color: #ffffff !important;
+            background-color: rgba(255, 255, 255, 0.08);
+        }
+
+        .nav-pill-link.active {
+            color: #ffffff !important;
+            background-color: rgba(59, 130, 246, 0.22);
+            box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.35);
+            font-weight: 600;
+        }
+
+        .market-status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.07);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            color: #e2e8f0;
+            font-size: 0.76rem;
+        }
+
+        .status-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .status-dot.open {
+            background-color: #10b981;
+            box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+            animation: twPulse 1.8s infinite;
+        }
+
+        .status-dot.pre {
+            background-color: #f59e0b;
+        }
+
+        .status-dot.closed {
+            background-color: #64748b;
+        }
+
+        @keyframes twPulse {
+            0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+            70% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+        }
+
+        .user-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 11px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(148, 163, 184, 0.16);
+            color: #e2e8f0;
+            font-size: 0.8rem;
+            max-width: 210px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .theme-toggle-btn {
+            width: 34px;
+            height: 34px;
+            border-radius: 999px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            background: rgba(255, 255, 255, 0.07);
+            color: #f8fafc;
+            transition: all 0.16s ease;
+        }
+
+        .theme-toggle-btn:hover {
+            background: rgba(255, 255, 255, 0.16);
+            color: #fbbf24;
+        }
+
+        /* 卡片與通用元件主題適配 */
+        .card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            box-shadow: var(--card-shadow);
+            transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.18s ease;
+        }
+
+        .card-header {
+            background-color: var(--bg-card);
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .surface-subtle {
+            background-color: var(--bg-subtle);
+            border: 1px solid var(--border-color);
+        }
+
+        .table {
+            --bs-table-bg: transparent;
+            --bs-table-color: var(--text-main);
+            --bs-table-border-color: var(--border-color);
+            --bs-table-hover-bg: var(--bg-hover);
+        }
+
+        .table > :not(caption) > * > * {
+            vertical-align: middle;
+        }
+
+        .table thead th {
+            background-color: var(--bg-subtle);
+            color: var(--text-muted);
+            font-size: 0.78rem;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+            border-bottom: 1px solid var(--border-color);
+            white-space: nowrap;
+        }
+
+        .app-footer {
+            background-color: var(--bg-card);
+            border-top: 1px solid var(--border-color);
+            color: var(--text-muted);
+        }
+
+        [data-theme="dark"] .bg-white {
+            background-color: var(--bg-card) !important;
+        }
+        [data-theme="dark"] .bg-light {
+            background-color: var(--bg-subtle) !important;
+        }
+        [data-theme="dark"] .text-dark {
+            color: var(--text-main) !important;
+        }
+        [data-theme="dark"] .text-muted {
+            color: var(--text-muted) !important;
+        }
+        [data-theme="dark"] .border-bottom,
+        [data-theme="dark"] .border-top,
+        [data-theme="dark"] .border-start,
+        [data-theme="dark"] .border {
+            border-color: var(--border-color) !important;
+        }
+    </style>
+    {% block styles %}{% endblock %}
+</head>
+<body>
+    <!-- 導航列 -->
+    <nav class="navbar navbar-expand-lg navbar-dark app-navbar sticky-top shadow-sm">
+        <div class="container-fluid px-lg-4">
+            <a class="navbar-brand d-flex align-items-center gap-2" href="{{ url_for('index') }}">
+                <span class="brand-logo-box">
+                    <i class="bi bi-graph-up-arrow fs-6"></i>
+                </span>
+                <span>台股模擬交易</span>
+                <span class="badge bg-primary bg-opacity-25 text-info border border-info border-opacity-25 d-none d-sm-inline-block" style="font-size: 0.65rem;">TWSE / TPEx</span>
+            </a>
+
+            <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navbarMain">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+
+            <div class="collapse navbar-collapse" id="navbarMain">
+                {% if is_authenticated %}
+                <ul class="navbar-nav me-auto ms-lg-3 mb-2 mb-lg-0 gap-1">
+                    <li class="nav-item">
+                        <a class="nav-link nav-pill-link {% if request.endpoint == 'index' %}active{% endif %}" href="{{ url_for('index') }}">
+                            <i class="bi bi-pie-chart-fill me-1"></i> 投資組合儀表板
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link nav-pill-link {% if request.endpoint == 'trade' %}active{% endif %}" href="{{ url_for('trade') }}">
+                            <i class="bi bi-bar-chart-line-fill me-1"></i> 即時下單與 K 線
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link nav-pill-link {% if request.endpoint == 'guide' %}active{% endif %}" href="{{ url_for('guide') }}">
+                            <i class="bi bi-book-half me-1"></i> 新手指南
+                        </a>
+                    </li>
+                </ul>
+                <div class="d-flex flex-wrap align-items-center gap-2 mt-2 mt-lg-0">
+                    <div class="market-status-pill d-none d-xl-inline-flex" id="twMarketStatus" title="台北時間台股交易時段狀態">
+                        <span class="status-dot closed" id="twStatusDot"></span>
+                        <span id="twStatusText">台股狀態</span>
+                        <span class="text-secondary">|</span>
+                        <span class="mono" id="twClock">--:--:--</span>
+                    </div>
+                    <button type="button" class="theme-toggle-btn" id="themeToggleBtn" title="切換深色 / 淺色看盤模式" aria-label="切換主題">
+                        <i class="bi bi-moon-stars-fill" id="themeToggleIcon"></i>
+                    </button>
+                    <div class="user-pill d-none d-md-inline-flex" title="{{ current_user_email }}">
+                        <i class="bi bi-person-circle text-info"></i>
+                        <span>{{ current_user_email }}</span>
+                    </div>
+                    <form method="POST" action="{{ url_for('logout') }}" class="d-inline">
+                        <button type="submit" class="btn btn-outline-light btn-sm rounded-pill px-3">
+                            <i class="bi bi-box-arrow-right me-1"></i>登出
+                        </button>
+                    </form>
+                </div>
+                {% else %}
+                <div class="ms-auto d-flex align-items-center gap-2">
+                    <div class="market-status-pill d-none d-md-inline-flex" id="twMarketStatus">
+                        <span class="status-dot closed" id="twStatusDot"></span>
+                        <span id="twStatusText">台股狀態</span>
+                        <span class="text-secondary">|</span>
+                        <span class="mono" id="twClock">--:--:--</span>
+                    </div>
+                    <button type="button" class="theme-toggle-btn" id="themeToggleBtn" title="切換深色 / 淺色模式" aria-label="切換主題">
+                        <i class="bi bi-moon-stars-fill" id="themeToggleIcon"></i>
+                    </button>
+                    <a class="nav-link nav-pill-link {% if request.endpoint == 'guide' %}active{% endif %}" href="{{ url_for('guide') }}">
+                        <i class="bi bi-book-half me-1"></i> 新手指南
+                    </a>
+                    <a class="btn btn-primary btn-sm rounded-pill px-3" href="{{ url_for('login') }}">
+                        <i class="bi bi-person-fill me-1"></i> 登入 / 註冊
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </nav>
+
+    <!-- 訊息提示 -->
+    <div class="container mt-3">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category if category != 'error' else 'danger' }} alert-dismissible fade show shadow-sm rounded-3" role="alert">
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+    </div>
+
+    <!-- 主要內容區 -->
+    <main class="flex-grow-1">
+        {% block content %}{% endblock %}
+    </main>
+
+    <!-- 頁尾 -->
+    <footer class="app-footer py-2 mt-4 text-center small">
+        <div class="container d-flex flex-column flex-md-row justify-content-between align-items-center gap-2">
+            <span>© 2026 台股模擬交易平台</span>
+            <span>TWSE / TPEx 五檔 · yfinance 日 K</span>
+        </div>
+    </footer>
+
+    <!-- Bootstrap 5 JS Bundle -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        (function () {
+            function syncThemeIcon(theme) {
+                var icon = document.getElementById('themeToggleIcon');
+                if (!icon) return;
+                icon.className = theme === 'dark' ? 'bi bi-sun-fill text-warning' : 'bi bi-moon-stars-fill';
+            }
+
+            var currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
+            syncThemeIcon(currentTheme);
+
+            var toggleBtn = document.getElementById('themeToggleBtn');
+            if (toggleBtn) {
+                toggleBtn.addEventListener('click', function () {
+                    var now = document.documentElement.getAttribute('data-theme') || 'light';
+                    var next = now === 'dark' ? 'light' : 'dark';
+                    document.documentElement.setAttribute('data-theme', next);
+                    document.documentElement.setAttribute('data-bs-theme', next);
+                    try {
+                        localStorage.setItem('tw_theme', next);
+                    } catch (e) {}
+                    syncThemeIcon(next);
+                    window.dispatchEvent(new CustomEvent('tw-theme-change', { detail: { theme: next } }));
+                });
+            }
+
+            function updateTwMarketStatus() {
+                var clockEl = document.getElementById('twClock');
+                var textEl = document.getElementById('twStatusText');
+                var dotEl = document.getElementById('twStatusDot');
+                if (!clockEl || !textEl || !dotEl) return;
+
+                try {
+                    var now = new Date();
+                    var fmt = new Intl.DateTimeFormat('en-GB', {
+                        timeZone: 'Asia/Taipei',
+                        weekday: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                        hour12: false
+                    });
+                    var parts = {};
+                    fmt.formatToParts(now).forEach(function (p) {
+                        parts[p.type] = p.value;
+                    });
+                    clockEl.textContent = (parts.hour || '00') + ':' + (parts.minute || '00') + ':' + (parts.second || '00') + ' TPE';
+
+                    var isWeekend = parts.weekday === 'Sat' || parts.weekday === 'Sun';
+                    var hh = parseInt(parts.hour || '0', 10);
+                    var mm = parseInt(parts.minute || '0', 10);
+                    var mins = hh * 60 + mm;
+
+                    if (isWeekend) {
+                        dotEl.className = 'status-dot closed';
+                        textEl.textContent = '週末休市';
+                    } else if (mins >= 510 && mins < 540) {
+                        dotEl.className = 'status-dot pre';
+                        textEl.textContent = '盤前試撮';
+                    } else if (mins >= 540 && mins <= 810) {
+                        dotEl.className = 'status-dot open';
+                        textEl.textContent = '台股盤中';
+                    } else {
+                        dotEl.className = 'status-dot closed';
+                        textEl.textContent = '盤後休市';
+                    }
+                } catch (e) {
+                    clockEl.textContent = '';
+                }
+            }
+
+            updateTwMarketStatus();
+            setInterval(updateTwMarketStatus, 1000);
+        })();
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

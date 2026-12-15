@@ -1,0 +1,14 @@
+.git
+.gitignore
+.env
+.env.*
+serviceAccountKey.json
+local_dev_store.json
+__pycache__/
+*.py[cod]
+.pytest_cache/
+tests/
+.firebaserc
+firebase.json
+firestore.rules
+firestore.indexes.json

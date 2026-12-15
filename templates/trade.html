@@ -1,0 +1,1645 @@
+{% extends "base.html" %}
+
+{% block title %}即時下單與 K 線分析 - {{ stock.display_name if stock else search_query }}{% endblock %}
+
+{% block styles %}
+<style>
+    .quote-stat-grid {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 0.65rem;
+    }
+    @media (max-width: 991.98px) {
+        .quote-stat-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
+    @media (max-width: 575.98px) {
+        .quote-stat-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+    .quote-stat-item {
+        background-color: var(--bg-subtle);
+        border: 1px solid var(--border-color);
+        border-radius: 10px;
+        padding: 0.5rem 0.7rem;
+    }
+    .quote-stat-label {
+        font-size: 0.72rem;
+        color: var(--text-muted);
+        display: block;
+    }
+    .quote-stat-val {
+        font-size: 0.92rem;
+        font-weight: 700;
+    }
+    .chart-legend-bar {
+        background-color: var(--bg-subtle);
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        padding: 0.38rem 0.65rem;
+        font-size: 0.74rem;
+        min-height: 32px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+    }
+    #chartContainer {
+        width: 100%;
+        height: 470px;
+        position: relative;
+        border-radius: 10px;
+        overflow: hidden;
+    }
+    .account-mini-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.35rem 0.65rem;
+    }
+    .ob-col-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 0.72rem;
+        color: var(--text-muted);
+        padding: 0 0.6rem 0.25rem;
+        border-bottom: 1px solid var(--border-color);
+        margin-bottom: 0.35rem;
+    }
+    .ma-toggle-btn {
+        font-size: 0.73rem;
+        font-weight: 600;
+        padding: 3px 8px;
+        border-radius: 6px;
+        border: 1px solid var(--border-color);
+        background-color: var(--bg-subtle);
+        color: var(--text-muted);
+        transition: all 0.14s ease;
+    }
+    .ma-toggle-btn.active {
+        color: var(--text-main);
+        background-color: var(--bg-card);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+    .ma-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        display: inline-block;
+        margin-right: 4px;
+    }
+    .trade-pill-btn {
+        border-radius: 8px;
+        font-size: 0.76rem;
+        padding: 4px 9px;
+    }
+    .hot-stock-badge {
+        cursor: pointer;
+        transition: all 0.15s ease;
+        text-decoration: none;
+        border-radius: 999px;
+        font-weight: 500;
+    }
+    .hot-stock-badge:hover {
+        background-color: var(--accent) !important;
+        color: #ffffff !important;
+        border-color: var(--accent) !important;
+    }
+    .orderbook-row {
+        position: relative;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0.34rem 0.6rem;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 0.82rem;
+        overflow: hidden;
+        transition: background-color 0.12s ease;
+    }
+    .orderbook-row:hover {
+        background-color: var(--bg-hover);
+    }
+    .orderbook-depth-bar {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        right: 0;
+        pointer-events: none;
+        z-index: 0;
+        transition: width 0.25s ease;
+    }
+    .orderbook-row span {
+        position: relative;
+        z-index: 1;
+    }
+    .limit-badge-btn {
+        cursor: pointer;
+        transition: opacity 0.15s ease;
+    }
+    .limit-badge-btn:hover {
+        opacity: 0.85;
+    }
+    @keyframes spinIcon {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+    }
+    .spin-anim {
+        display: inline-block;
+        animation: spinIcon 0.8s linear infinite;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+{% set _ob = orderbook | default(none) %}
+{% set _sess = market_session | default({'session': 'CLOSED', 'label': '休市檢核', 'can_match_now': false, 'is_reservation': true}) %}
+{% set _avail_qty = available_holding_qty | default(current_holding_qty | default(0)) %}
+{% set _res_cash = reserved_cash | default(0.0) %}
+{% set _res_sell = reserved_sell_qty | default(0) %}
+{% set _orders = user_orders | default([]) %}
+
+<div class="container-fluid px-lg-4 py-3" style="max-width: 1620px;">
+    <!-- 頂部搜尋列與熱門標的 -->
+    <div class="card mb-2 px-3 py-2">
+        <div class="row align-items-center g-2">
+            <div class="col-lg-5">
+                <form method="GET" action="{{ url_for('trade') }}" class="d-flex gap-2" id="symbolSearchForm">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text surface-subtle"><i class="bi bi-search"></i></span>
+                        <input
+                            type="text"
+                            name="symbol"
+                            id="symbolSearchInput"
+                            list="twStockList"
+                            class="form-control"
+                            placeholder="輸入代號或股名 (例: 2330, 台積電)"
+                            value="{{ search_query }}"
+                            autocomplete="off"
+                            required
+                        >
+                        <datalist id="twStockList">
+                            {% for code, cname in (stock_catalog | default({})).items() %}
+                            <option value="{{ code }}">{{ code }} {{ cname }}</option>
+                            {% endfor %}
+                        </datalist>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm px-3 text-nowrap rounded-3">
+                        查詢
+                    </button>
+                </form>
+            </div>
+            <div class="col-lg-7">
+                <div class="d-flex flex-wrap align-items-center gap-1">
+                    {% set hot_list = [
+                        ('2330', '台積電'),
+                        ('2454', '聯發科'),
+                        ('2317', '鴻海'),
+                        ('0050', '元大台灣50'),
+                        ('0056', '元大高股息'),
+                        ('00878', '國泰高股息'),
+                        ('2603', '長榮'),
+                        ('3231', '緯創')
+                    ] %}
+                    {% for h_code, h_name in hot_list %}
+                    {% set is_current = stock and stock.clean_code == h_code %}
+                    <a
+                        href="{{ url_for('trade', symbol=h_code, period=period) }}"
+                        class="badge border hot-stock-badge py-1 px-2 {% if is_current %}bg-primary text-white border-primary{% else %}surface-subtle text-body{% endif %}"
+                    >{{ h_code }} {{ h_name }}</a>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if stock %}
+    {% set _market_badge = stock.market_badge or ('上櫃 TPEx' if stock.symbol.endswith('.TWO') else ('上市 ETF' if stock.clean_code.startswith('00') else '上市 TWSE')) %}
+    {% set _avg_cost = current_holding_avg_cost | default(0.0) %}
+    {% set _init_price = (_ob.last_trade_price if (_ob and _ob.last_trade_price) else stock.current_price) %}
+
+    <!-- 個股報價看板 -->
+    <div class="card p-3 mb-3">
+        <div class="row align-items-center gy-2">
+            <div class="col-12 col-lg-5">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <h4 class="fw-bold mb-0" id="quoteDisplayName">{{ stock.display_name }}</h4>
+                    <span class="badge bg-dark mono">{{ stock.symbol }}</span>
+                    <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25">{{ _market_badge }}</span>
+                    <span class="badge {% if _sess.can_match_now %}bg-success bg-opacity-10 text-success border border-success border-opacity-25{% else %}bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25{% endif %}" id="marketSessionBadge">
+                        {{ _sess.label }}
+                    </span>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2 small text-muted">
+                    <span class="mono" id="quoteDate">{{ _ob.quote_date ~ ' ' ~ _ob.quote_time if _ob else stock.date }}</span>
+                    {% if _ob and _ob.limit_up and _ob.limit_down %}
+                    <span class="badge badge-up limit-badge-btn mono" id="badgeLimitUp" onclick="pickBookPrice({{ _ob.limit_up }})">
+                        漲停 {{ "{:,.2f}".format(_ob.limit_up) }}
+                    </span>
+                    <span class="badge badge-down limit-badge-btn mono" id="badgeLimitDown" onclick="pickBookPrice({{ _ob.limit_down }})">
+                        跌停 {{ "{:,.2f}".format(_ob.limit_down) }}
+                    </span>
+                    {% else %}
+                    <span class="badge badge-up limit-badge-btn mono d-none" id="badgeLimitUp"></span>
+                    <span class="badge badge-down limit-badge-btn mono d-none" id="badgeLimitDown"></span>
+                    {% endif %}
+                    <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill py-0 px-2" id="btnRefreshQuote" onclick="refreshAllMarketData()">
+                        <i class="bi bi-arrow-clockwise me-1" id="refreshIcon"></i>同步
+                    </button>
+                </div>
+            </div>
+            <div class="col-12 col-lg-7">
+                <div class="d-flex flex-wrap justify-content-lg-end align-items-baseline gap-2 mb-2">
+                    <span class="fs-3 fw-bold mono {% if stock.change > 0 %}text-up{% elif stock.change < 0 %}text-down{% endif %}" id="quotePrice">
+                        NT$ {{ "{:,.2f}".format(_init_price) }}
+                    </span>
+                    <div class="mono fs-6 fw-bold px-2 py-1 rounded-3 {% if stock.change > 0 %}text-up bg-up-light{% elif stock.change < 0 %}text-down bg-down-light{% else %}text-muted surface-subtle{% endif %}" id="quoteChange">
+                        {% if stock.change > 0 %}▲ +{% elif stock.change < 0 %}▼ {% endif %}{{ "{:,.2f}".format(stock.change) }}
+                        <span class="small">({% if stock.change_percent > 0 %}+{% endif %}{{ "{:.2f}".format(stock.change_percent) }}%)</span>
+                    </div>
+                </div>
+                <div class="quote-stat-grid">
+                    <div class="quote-stat-item">
+                        <span class="quote-stat-label">開盤</span>
+                        <span class="quote-stat-val mono" id="quoteOpen">{{ "{:,.2f}".format(_ob.open if (_ob and _ob.open) else stock.open) }}</span>
+                    </div>
+                    <div class="quote-stat-item">
+                        <span class="quote-stat-label">最高</span>
+                        <span class="quote-stat-val mono text-up" id="quoteHigh">{{ "{:,.2f}".format(_ob.high if (_ob and _ob.high) else stock.high) }}</span>
+                    </div>
+                    <div class="quote-stat-item">
+                        <span class="quote-stat-label">最低</span>
+                        <span class="quote-stat-val mono text-down" id="quoteLow">{{ "{:,.2f}".format(_ob.low if (_ob and _ob.low) else stock.low) }}</span>
+                    </div>
+                    <div class="quote-stat-item">
+                        <span class="quote-stat-label">昨收</span>
+                        <span class="quote-stat-val mono" id="quotePrevClose">{{ "{:,.2f}".format(_ob.prev_close if (_ob and _ob.prev_close) else stock.previous_close) }}</span>
+                    </div>
+                    <div class="quote-stat-item">
+                        <span class="quote-stat-label">成交量</span>
+                        <span class="quote-stat-val mono" id="quoteVolume">
+                            {% if _ob and _ob.total_volume %}
+                                {{ "{:,.0f}".format(_ob.total_volume) }} 張
+                            {% else %}
+                                {{ "{:,.0f}".format((stock.volume | default(0)) // 1000) }} 張
+                            {% endif %}
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 主三區看板：K 線圖 (6) | 最佳五檔 (3) | 委託下單 (3) -->
+    <div class="row g-3 mb-4">
+        <!-- 左側：日 K 線圖 -->
+        <div class="col-12 col-xl-6">
+            <div class="card h-100 p-3 d-flex flex-column">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <h6 class="fw-bold mb-0">
+                            <i class="bi bi-bar-chart-steps me-1 text-danger"></i>日 K 線
+                        </h6>
+                        <span class="d-none" id="klinePeriodBadge">{{ period | upper }}</span>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <!-- MA 均線開關 -->
+                        <div class="d-inline-flex align-items-center gap-1" aria-label="移動平均線開關">
+                            <button type="button" class="ma-toggle-btn active" data-ma="5" onclick="toggleMA(5, this)">
+                                <span class="ma-dot" style="background:#f59e0b;"></span>MA5
+                            </button>
+                            <button type="button" class="ma-toggle-btn active" data-ma="20" onclick="toggleMA(20, this)">
+                                <span class="ma-dot" style="background:#3b82f6;"></span>MA20
+                            </button>
+                            <button type="button" class="ma-toggle-btn active" data-ma="60" onclick="toggleMA(60, this)">
+                                <span class="ma-dot" style="background:#a855f7;"></span>MA60
+                            </button>
+                        </div>
+                        <!-- 區間切換 -->
+                        <div class="btn-group btn-group-sm" role="group" aria-label="K線區間" id="periodSelector">
+                            {% for p_val, p_label in [('1mo', '1月'), ('3mo', '3月'), ('6mo', '6月'), ('1y', '1年'), ('2y', '2年'), ('5y', '5年'), ('max', '全部')] %}
+                            <button
+                                type="button"
+                                class="btn {% if period == p_val %}btn-primary active{% else %}btn-outline-secondary{% endif %}"
+                                data-period="{{ p_val }}"
+                                onclick="switchPeriod('{{ p_val }}')"
+                            >{{ p_label }}</button>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 頂部 OHLCV + MA 即時數值列 -->
+                <div class="chart-legend-bar mono mb-2" id="chartLegendBar">
+                    <span class="text-muted">載入中...</span>
+                </div>
+
+                <div id="chartContainer" class="border flex-grow-1"></div>
+            </div>
+        </div>
+
+        <!-- 中間：最佳五檔 -->
+        <div class="col-12 col-md-6 col-xl-3">
+            <div class="card h-100 p-3 d-flex flex-column">
+                <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                    <h6 class="fw-bold mb-0"><i class="bi bi-layers-half me-1 text-primary"></i>最佳五檔</h6>
+                    <div class="btn-group btn-group-sm" role="group">
+                        <button type="button" class="btn btn-primary active" id="btnBookWhole" onclick="switchBoardMode(false)">整股</button>
+                        <button type="button" class="btn btn-outline-secondary" id="btnBookOdd" onclick="switchBoardMode(true)">零股</button>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center small text-muted mb-2">
+                    <span class="mono" id="orderbookMetaTime">
+                        {% if _ob %}{{ _ob.quote_time or _ob.quote_date }}{% else %}尚未連線{% endif %}
+                    </span>
+                    <div class="form-check form-switch mb-0">
+                        <input class="form-check-input" type="checkbox" id="autoSyncSwitch" {% if _sess.can_match_now %}checked{% endif %}>
+                        <label class="form-check-label" for="autoSyncSwitch">5秒同步</label>
+                    </div>
+                </div>
+
+                <div class="ob-col-head">
+                    <span>檔位</span>
+                    <span>委價</span>
+                    <span id="obAskUnit">量(張)</span>
+                    <span id="obBidUnit" class="d-none"></span>
+                </div>
+
+                <!-- 委賣五檔（賣5 -> 賣1） -->
+                <div id="orderbookAsks" class="mb-1"></div>
+
+                <!-- 最新成交分隔條 -->
+                <div class="surface-subtle rounded-2 px-2 py-1 my-1 d-flex justify-content-between align-items-center small mono">
+                    <span class="text-muted">最新成交</span>
+                    <span class="fw-bold" id="obLastTrade">
+                        {% if _ob and _ob.last_trade_price %}
+                            NT$ {{ "{:,.2f}".format(_ob.last_trade_price) }}
+                            {% if _ob.last_trade_vol %}({{ _ob.last_trade_vol }}){% endif %}
+                        {% else %}
+                            -
+                        {% endif %}
+                    </span>
+                </div>
+
+                <!-- 委買五檔（買1 -> 買5） -->
+                <div id="orderbookBids" class="mt-1 mb-2"></div>
+
+                <!-- 買賣五檔力道比例條 -->
+                <div class="mt-auto pt-2 border-top">
+                    <div class="d-flex justify-content-between small mono mb-1">
+                        <span class="text-up" id="obTotalBidText">買 0</span>
+                        <span class="text-down" id="obTotalAskText">賣 0</span>
+                    </div>
+                    <div class="progress" style="height: 6px;">
+                        <div class="progress-bar bg-danger" id="obBidPowerBar" style="width: 50%"></div>
+                        <div class="progress-bar bg-success" id="obAskPowerBar" style="width: 50%"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右側：委託下單匣 -->
+        <div class="col-12 col-md-6 col-xl-3">
+            <div class="card h-100 p-3 d-flex flex-column">
+                <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                    <h6 class="fw-bold mb-0">
+                        <i class="bi bi-currency-dollar me-1 text-primary"></i>委託下單
+                    </h6>
+                    <span class="badge bg-primary bg-opacity-10 text-primary rounded-pill" id="ticketModeBadge">整股</span>
+                </div>
+
+                <!-- 帳戶可用額度 2x2 網格 -->
+                {% set _avail_cash_ct = available_cash | default(cash_balance) %}
+                {% set _t2_net_ct = t2_net_settlement | default(0.0) %}
+                {% set _next_t2_ct = next_t2_info | default({'settlement_date': '', 'settlement_weekday': ''}) %}
+                <div class="surface-subtle p-2 rounded-3 mb-2 small">
+                    <div class="account-mini-grid">
+                        <div>
+                            <span class="text-muted d-block" style="font-size:0.7rem;">可用購買力</span>
+                            <strong class="mono text-primary" id="displayAvailableCash">NT$ {{ "{:,.0f}".format(_avail_cash_ct) }}</strong>
+                        </div>
+                        <div class="text-end">
+                            <span class="text-muted d-block" style="font-size:0.7rem;">交割戶餘額</span>
+                            <strong class="mono" id="displayCashBalance">NT$ {{ "{:,.0f}".format(cash_balance) }}</strong>
+                        </div>
+                        <div>
+                            <span class="text-muted d-block" style="font-size:0.7rem;">可賣 / 庫存</span>
+                            <span class="mono">
+                                <strong class="text-primary" id="displayAvailQty">{{ "{:,.0f}".format(_avail_qty) }}</strong><span class="text-muted">/<span id="displayHoldingQty">{{ "{:,.0f}".format(current_holding_qty) }}</span>股</span>
+                            </span>
+                        </div>
+                        <div class="text-end">
+                            <span class="text-muted d-block" style="font-size:0.7rem;">持有均價</span>
+                            <strong class="mono" id="displayHoldingAvgCost">
+                                {% if current_holding_qty > 0 and _avg_cost > 0 %}
+                                    NT$ {{ "{:,.2f}".format(_avg_cost) }}
+                                {% else %}
+                                    -
+                                {% endif %}
+                            </strong>
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-between mt-1 pt-1 border-top {% if _t2_net_ct == 0 %}d-none{% endif %}" id="displayT2NetRow" style="font-size:0.74rem;">
+                        <span class="text-muted">T+2 待交割</span>
+                        <strong class="mono {% if _t2_net_ct > 0 %}text-up{% else %}text-down{% endif %}" id="displayT2Net">
+                            {% if _t2_net_ct > 0 %}+{% endif %}NT$ {{ "{:,.0f}".format(_t2_net_ct) }}
+                        </strong>
+                    </div>
+                    <div class="d-flex justify-content-between mt-1 {% if _res_cash <= 0 %}d-none{% endif %}" id="displayReservedCashRow" style="font-size:0.74rem;">
+                        <span class="text-muted">買單圈存</span>
+                        <strong class="mono text-warning" id="displayReservedCash">NT$ {{ "{:,.0f}".format(_res_cash) }}</strong>
+                    </div>
+                </div>
+
+                <form id="orderForm" class="d-flex flex-column flex-grow-1">
+                    <!-- 盤別切換 -->
+                    <div class="btn-group btn-group-sm w-100 mb-2" role="group">
+                        <input type="radio" class="btn-check" name="lotMode" id="modeWhole" value="WHOLE" checked>
+                        <label class="btn btn-outline-primary fw-semibold" for="modeWhole">整股 (張)</label>
+                        <input type="radio" class="btn-check" name="lotMode" id="modeOdd" value="ODD">
+                        <label class="btn btn-outline-primary fw-semibold" for="modeOdd">零股 (股)</label>
+                    </div>
+
+                    <!-- 買賣別 -->
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <input type="radio" class="btn-check" name="tradeType" id="typeBuy" value="BUY" checked>
+                            <label class="btn btn-outline-danger w-100 fw-bold py-1" for="typeBuy">
+                                <i class="bi bi-cart-plus me-1"></i>買進
+                            </label>
+                        </div>
+                        <div class="col-6">
+                            <input type="radio" class="btn-check" name="tradeType" id="typeSell" value="SELL">
+                            <label class="btn btn-outline-success w-100 fw-bold py-1" for="typeSell">
+                                <i class="bi bi-cart-dash me-1"></i>賣出
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- 價格方式 & 條件 -->
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <select class="form-select form-select-sm" id="orderTypeSelect" aria-label="價格方式">
+                                <option value="LIMIT" selected>限價單</option>
+                                <option value="MARKET">市價單</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <select class="form-select form-select-sm" id="tifSelect" aria-label="委託條件">
+                                <option value="ROD" selected>ROD</option>
+                                <option value="IOC">IOC</option>
+                                <option value="FOK">FOK</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- 委託價格 -->
+                    <div class="mb-2" id="limitPriceBox">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label small fw-bold mb-0">價格</label>
+                            <span class="text-muted mono" style="font-size:0.72rem;" id="tickSizeHint">每檔 -</span>
+                        </div>
+                        <div class="input-group input-group-sm">
+                            <button type="button" class="btn btn-outline-secondary mono" onclick="stepPrice(-1)">-1檔</button>
+                            <input type="number" step="0.01" class="form-control mono text-center fw-bold" id="orderLimitPrice" value="{{ _init_price }}">
+                            <button type="button" class="btn btn-outline-secondary mono" onclick="stepPrice(1)">+1檔</button>
+                        </div>
+                    </div>
+                    <div class="surface-subtle rounded-2 py-1 px-2 small text-muted text-center mb-2 d-none" id="marketPriceNotice">
+                        <i class="bi bi-lightning-fill text-warning me-1"></i>市價穿價撮合
+                    </div>
+
+                    <!-- 委託數量 -->
+                    <div class="mb-2">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label small fw-bold mb-0" id="qtyFieldLabel">數量 (張)</label>
+                            <span class="small text-primary fw-semibold mono" id="qtyTotalSharesLabel">1,000 股</span>
+                        </div>
+                        <div class="input-group input-group-sm">
+                            <button type="button" class="btn btn-outline-secondary mono" id="btnQtyMinusBig" onclick="adjustMainQty(-5)">-5</button>
+                            <button type="button" class="btn btn-outline-secondary mono" id="btnQtyMinusOne" onclick="adjustMainQty(-1)">-1</button>
+                            <input type="number" class="form-control mono text-center fw-bold" id="orderMainQty" min="1" step="1" value="1" required>
+                            <button type="button" class="btn btn-outline-secondary mono" id="btnQtyPlusOne" onclick="adjustMainQty(1)">+1</button>
+                            <button type="button" class="btn btn-outline-secondary mono" id="btnQtyPlusBig" onclick="adjustMainQty(5)">+5</button>
+                        </div>
+                    </div>
+
+                    <!-- 快捷填入 -->
+                    <div class="d-flex gap-1 mb-2">
+                        <button type="button" class="btn btn-outline-secondary trade-pill-btn flex-fill" onclick="fillQuickRatio(0.5)">50%</button>
+                        <button type="button" class="btn btn-outline-secondary trade-pill-btn flex-fill" onclick="fillQuickRatio(1.0)">最大可買</button>
+                        <button type="button" class="btn btn-outline-secondary trade-pill-btn flex-fill" onclick="fillAllHolding()">全賣</button>
+                    </div>
+
+                    <!-- 試算摘要 -->
+                    <div class="surface-subtle p-2 rounded-3 mb-2">
+                        <div class="small fw-semibold mb-1 text-primary text-truncate" id="matchPreviewBanner">
+                            -
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center small text-muted mb-1">
+                            <span class="text-nowrap">預估價金</span>
+                            <span class="mono text-nowrap" id="orderGrossCost">NT$ 0</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center small text-muted mb-1">
+                            <span class="text-nowrap">手續費 ({{ (fee_discount * 10)|round(1) }}折)</span>
+                            <span class="mono text-nowrap" id="orderFee">NT$ 0</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center small text-muted mb-1 d-none" id="orderTaxRow">
+                            <span class="text-nowrap">證交稅</span>
+                            <span class="mono text-nowrap" id="orderTax">NT$ 0</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center pt-1 border-top">
+                            <span class="text-muted small fw-bold text-nowrap" id="orderNetLabel">預估實付</span>
+                            <span class="fs-6 fw-bold mono text-nowrap" id="orderTotalCost">NT$ 0</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center small text-muted mt-1" id="t2ScheduleHintRow">
+                            <span class="text-nowrap">T+2 交割</span>
+                            <span class="mono text-nowrap">{{ _next_t2_ct.settlement_date }} 09:00</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center pt-1 mt-1 border-top d-none" id="orderEstPnlRow">
+                            <span class="text-muted small fw-bold text-nowrap">預估損益</span>
+                            <span class="small fw-bold mono text-nowrap" id="orderEstPnl">-</span>
+                        </div>
+                        <div id="validationHint" class="small text-danger fw-bold mt-1 d-none"></div>
+                    </div>
+
+                    <!-- 送出按鈕 -->
+                    <button type="submit" class="btn btn-danger w-100 py-2 fw-bold shadow-sm rounded-3 mt-auto" id="btnSubmitOrder">
+                        <span class="spinner-border spinner-border-sm me-1 d-none" id="orderSpinner"></span>
+                        <span id="btnSubmitText">送出買進委託</span>
+                    </button>
+                </form>
+
+                <div id="orderResultAlert" class="alert d-none mt-2 small mb-0" role="alert"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 下方全寬：委託單紀錄 -->
+    <div class="card" id="orderBookTableCard">
+        <div class="card-header py-2 px-3 d-flex justify-content-between align-items-center">
+            <h6 class="fw-bold mb-0">
+                <i class="bi bi-card-checklist me-2 text-primary"></i>委託單紀錄
+            </h6>
+            <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" onclick="refreshOrders()">
+                <i class="bi bi-arrow-repeat me-1"></i>更新
+            </button>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th class="ps-4">委託時間</th>
+                        <th>標的</th>
+                        <th class="text-center">買賣 / 盤別</th>
+                        <th class="text-center">條件</th>
+                        <th class="text-end">委託價</th>
+                        <th class="text-end">已成 / 委託股數</th>
+                        <th class="text-end">成交均價</th>
+                        <th class="text-end">圈存現金</th>
+                        <th class="text-center">狀態</th>
+                        <th>說明</th>
+                        <th class="text-center pe-4">操作</th>
+                    </tr>
+                </thead>
+                <tbody id="ordersTableBody">
+                    {% if _orders %}
+                        {% for o in _orders %}
+                        <tr>
+                            <td class="ps-4 small mono text-muted">{{ o.created_at_iso }}</td>
+                            <td class="fw-bold">
+                                <a href="{{ url_for('trade', symbol=o.clean_code | default(o.symbol)) }}" class="text-decoration-none">{{ o.display_name | default(o.symbol) }}</a>
+                                <span class="badge bg-secondary bg-opacity-10 text-secondary border mono ms-1">{{ o.symbol }}</span>
+                            </td>
+                            <td class="text-center">
+                                {% if o.side == 'BUY' %}
+                                    <span class="badge badge-up rounded-pill">買進</span>
+                                {% else %}
+                                    <span class="badge badge-down rounded-pill">賣出</span>
+                                {% endif %}
+                                <span class="badge bg-secondary bg-opacity-10 text-secondary border ms-1">{{ '零股' if o.odd_lot else '整股' }}</span>
+                            </td>
+                            <td class="text-center small mono">{{ '限價' if o.order_type == 'LIMIT' else '市價' }} / {{ o.time_in_force }}</td>
+                            <td class="text-end mono">{% if o.limit_price is not none %}NT$ {{ "{:,.2f}".format(o.limit_price) }}{% else %}市價{% endif %}</td>
+                            <td class="text-end mono">{{ "{:,.0f}".format(o.filled_quantity|default(0)) }} / {{ "{:,.0f}".format(o.requested_quantity) }}</td>
+                            <td class="text-end mono">{% if o.avg_fill_price %}NT$ {{ "{:,.2f}".format(o.avg_fill_price) }}{% else %}-{% endif %}</td>
+                            <td class="text-end mono text-warning">{% if o.reserved_cash %}NT$ {{ "{:,.0f}".format(o.reserved_cash) }}{% else %}-{% endif %}</td>
+                            <td class="text-center">
+                                {% set st = o.status %}
+                                <span class="badge rounded-pill {% if st == 'FILLED' %}bg-success{% elif st in ['PENDING', 'PARTIAL_PENDING'] %}bg-warning text-dark{% elif st == 'PARTIAL_CANCELLED' %}bg-info text-dark{% else %}bg-secondary{% endif %}">
+                                    {{ st }}
+                                </span>
+                            </td>
+                            <td class="small text-muted">{{ o.status_note }}</td>
+                            <td class="text-center pe-4">
+                                {% if o.status in ['PENDING', 'PARTIAL_PENDING'] %}
+                                <button type="button" class="btn btn-outline-danger btn-sm rounded-pill px-3" onclick="cancelOrder('{{ o.id }}', this)">刪單</button>
+                                {% else %}
+                                <span class="text-muted small">-</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    {% else %}
+                        <tr><td colspan="11" class="text-center py-4 text-muted">目前尚無委託紀錄</td></tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% else %}
+    <!-- 查無資料提示 -->
+    <div class="card p-5 text-center shadow-sm">
+        <i class="bi bi-exclamation-triangle text-warning fs-1 mb-3"></i>
+        <h4 class="fw-bold">查無台股標的資料: 「{{ search_query }}」</h4>
+        <p class="text-muted">
+            系統已嘗試自動比對上市 ({{ search_query }}.TW) 與上櫃 ({{ search_query }}.TWO)，但均未取得交易紀錄。<br>
+            請確認代號是否正確 (例如台積電請輸入 <code>2330</code>，聯發科請輸入 <code>2454</code>)。
+        </p>
+        <div class="mt-3">
+            <a href="{{ url_for('trade', symbol='2330') }}" class="btn btn-primary rounded-pill px-4">返回台積電 (2330)</a>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // 智慧搜尋清單處理
+    (function () {
+        const catalog = {{ (stock_catalog | default({})) | tojson }};
+        const form = document.getElementById('symbolSearchForm');
+        const input = document.getElementById('symbolSearchInput');
+        if (form && input) {
+            form.addEventListener('submit', function () {
+                const raw = input.value.trim();
+                if (!raw) return;
+                const firstToken = raw.split(/\s+/)[0].toUpperCase();
+                if (/^[A-Z0-9]{1,10}(\.(TW|TWO))?$/.test(firstToken)) {
+                    input.value = firstToken;
+                    return;
+                }
+                for (const [code, cname] of Object.entries(catalog)) {
+                    if (cname === raw || cname.includes(raw)) {
+                        input.value = code;
+                        return;
+                    }
+                }
+            });
+        }
+    })();
+</script>
+
+{% if stock %}
+{% set _ob_js = orderbook | default(none) %}
+{% set _sess_js = market_session | default({'session': 'CLOSED', 'label': '休市檢核', 'can_match_now': false, 'is_reservation': true}) %}
+{% set _avail_qty_js = available_holding_qty | default(current_holding_qty | default(0)) %}
+{% set _res_cash_js = reserved_cash | default(0.0) %}
+{% set _avail_cash_js = available_cash | default(cash_balance) %}
+{% set _t2_net_js = t2_net_settlement | default(0.0) %}
+{% set _avg_cost_js = current_holding_avg_cost | default(0.0) %}
+{% set _init_price_js = (_ob_js.last_trade_price if (_ob_js and _ob_js.last_trade_price) else stock.current_price) %}
+<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+
+<script>
+    let latestKlineItems = {{ kline_data | tojson }};
+    let currentOrderbook = {{ _ob_js | tojson }};
+    let currentSession = {{ _sess_js | tojson }};
+    let currentPrice = {{ _init_price_js | tojson }};
+    const currentSymbol = {{ stock.symbol | tojson }};
+    let activePeriod = {{ period | tojson }};
+    const feeDiscount = {{ fee_discount | tojson }};
+
+    let userCashBalance = {{ cash_balance | tojson }};
+    let userReservedCash = {{ _res_cash_js | tojson }};
+    let userAvailableCash = {{ _avail_cash_js | tojson }};
+    let userT2Net = {{ _t2_net_js | tojson }};
+    let userHoldingQty = {{ current_holding_qty | tojson }};
+    let userAvailableQty = {{ _avail_qty_js | tojson }};
+    let userHoldingAvgCost = {{ _avg_cost_js | tojson }};
+    let isOddBoard = false;
+
+    const maVisible = { 5: true, 20: true, 60: true };
+    const maLookup = { 5: {}, 20: {}, 60: {} };
+
+    // ==================== 1. K 線圖與 MA 均線 ==================== //
+    const container = document.getElementById('chartContainer');
+    let chart, candleSeries, volumeSeries, ma5Series, ma20Series, ma60Series;
+
+    function getChartThemeOptions() {
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        return {
+            layout: {
+                background: { color: isDark ? '#111827' : '#ffffff' },
+                textColor: isDark ? '#94a3b8' : '#475569',
+                fontSize: 12,
+                fontFamily: "'Roboto Mono', -apple-system, sans-serif",
+            },
+            grid: {
+                vertLines: { color: isDark ? '#1e293b' : '#f1f5f9' },
+                horzLines: { color: isDark ? '#1e293b' : '#f1f5f9' },
+            },
+            timeScale: { borderColor: isDark ? '#334155' : '#cbd5e1', timeVisible: false, secondsVisible: false },
+            rightPriceScale: { borderColor: isDark ? '#334155' : '#cbd5e1', scaleMargins: { top: 0.1, bottom: 0.24 } },
+        };
+    }
+
+    function computeSMA(items, windowSize) {
+        const result = [], map = {};
+        if (!Array.isArray(items) || items.length < windowSize) return { list: result, map: map };
+        let rollingSum = 0;
+        for (let i = 0; i < items.length; i++) {
+            rollingSum += items[i].close;
+            if (i >= windowSize) rollingSum -= items[i - windowSize].close;
+            if (i >= windowSize - 1) {
+                const avg = Math.round((rollingSum / windowSize) * 100) / 100;
+                result.push({ time: items[i].time, value: avg });
+                map[items[i].time] = avg;
+            }
+        }
+        return { list: result, map: map };
+    }
+
+    function formatVolumeLots(volShares) {
+        if (!volShares || volShares <= 0) return '0 張';
+        return `${Math.round(volShares / 1000).toLocaleString()} 張`;
+    }
+
+    function escapeHtml(val) {
+        return String(val ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function updateLegendBar(barData) {
+        const legendEl = document.getElementById('chartLegendBar');
+        if (!legendEl) return;
+        if (!barData) {
+            legendEl.innerHTML = '<span class="text-muted">尚無 K 線資料</span>';
+            return;
+        }
+        const dateStr = String(barData.time || '');
+        const safeDate = escapeHtml(dateStr);
+        const colorCls = barData.close >= barData.open ? 'text-up' : 'text-down';
+        const ma5Val = maVisible[5] && maLookup[5][dateStr] !== undefined ? maLookup[5][dateStr].toFixed(2) : null;
+        const ma20Val = maVisible[20] && maLookup[20][dateStr] !== undefined ? maLookup[20][dateStr].toFixed(2) : null;
+        const ma60Val = maVisible[60] && maLookup[60][dateStr] !== undefined ? maLookup[60][dateStr].toFixed(2) : null;
+
+        let html = `
+            <span class="fw-bold">${safeDate}</span>
+            <span>開 <strong class="${colorCls}">${Number(barData.open).toFixed(2)}</strong></span>
+            <span>高 <strong class="${colorCls}">${Number(barData.high).toFixed(2)}</strong></span>
+            <span>低 <strong class="${colorCls}">${Number(barData.low).toFixed(2)}</strong></span>
+            <span>收 <strong class="${colorCls}">${Number(barData.close).toFixed(2)}</strong></span>
+            <span class="text-muted">量 <strong>${formatVolumeLots(barData.volume)}</strong></span>
+        `;
+        if (ma5Val !== null) html += `<span style="color:#f59e0b;">MA5 <strong>${ma5Val}</strong></span>`;
+        if (ma20Val !== null) html += `<span style="color:#3b82f6;">MA20 <strong>${ma20Val}</strong></span>`;
+        if (ma60Val !== null) html += `<span style="color:#a855f7;">MA60 <strong>${ma60Val}</strong></span>`;
+        legendEl.innerHTML = html;
+    }
+
+    function initChart() {
+        if (!container) return;
+        const themeOpts = getChartThemeOptions();
+        chart = LightweightCharts.createChart(container, {
+            width: container.clientWidth,
+            height: 470,
+            layout: themeOpts.layout,
+            grid: themeOpts.grid,
+            crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+            timeScale: themeOpts.timeScale,
+            rightPriceScale: themeOpts.rightPriceScale,
+        });
+        candleSeries = chart.addCandlestickSeries({
+            upColor: '#e11d48', downColor: '#059669', borderVisible: true,
+            borderUpColor: '#e11d48', borderDownColor: '#059669',
+            wickUpColor: '#e11d48', wickDownColor: '#059669',
+        });
+        volumeSeries = chart.addHistogramSeries({
+            priceFormat: { type: 'volume' }, priceScaleId: '', scaleMargins: { top: 0.8, bottom: 0 },
+        });
+        ma5Series = chart.addLineSeries({ color: '#f59e0b', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false });
+        ma20Series = chart.addLineSeries({ color: '#3b82f6', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false });
+        ma60Series = chart.addLineSeries({ color: '#a855f7', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false });
+
+        renderKlineData(latestKlineItems);
+        if (!latestKlineItems || !latestKlineItems.length) {
+            switchPeriod(activePeriod);
+        }
+
+        chart.subscribeCrosshairMove(param => {
+            if (!param || !param.time || !param.seriesData.get(candleSeries)) {
+                const lastBar = latestKlineItems && latestKlineItems.length ? latestKlineItems[latestKlineItems.length - 1] : null;
+                updateLegendBar(lastBar);
+                return;
+            }
+            const cData = param.seriesData.get(candleSeries);
+            const vData = param.seriesData.get(volumeSeries);
+            const dateStr = typeof param.time === 'string'
+                ? param.time
+                : `${param.time.year}-${String(param.time.month).padStart(2, '0')}-${String(param.time.day).padStart(2, '0')}`;
+            updateLegendBar({
+                time: dateStr, open: cData.open, high: cData.high, low: cData.low, close: cData.close,
+                volume: vData ? vData.value : 0,
+            });
+        });
+
+        window.addEventListener('resize', () => {
+            if (chart && container) chart.applyOptions({ width: container.clientWidth });
+        });
+        window.addEventListener('tw-theme-change', () => {
+            if (chart) chart.applyOptions(getChartThemeOptions());
+        });
+    }
+
+    function renderKlineData(items) {
+        if (!candleSeries || !volumeSeries) return;
+        const candleData = [], volumeData = [];
+        (items || []).forEach(item => {
+            candleData.push({ time: item.time, open: item.open, high: item.high, low: item.low, close: item.close });
+            const isUp = item.close >= item.open;
+            volumeData.push({
+                time: item.time, value: item.volume,
+                color: isUp ? 'rgba(225, 29, 72, 0.35)' : 'rgba(5, 150, 105, 0.35)',
+            });
+        });
+        const sma5 = computeSMA(items, 5);
+        const sma20 = computeSMA(items, 20);
+        const sma60 = computeSMA(items, 60);
+        maLookup[5] = sma5.map; maLookup[20] = sma20.map; maLookup[60] = sma60.map;
+
+        candleSeries.setData(candleData);
+        volumeSeries.setData(volumeData);
+        if (ma5Series) ma5Series.setData(sma5.list);
+        if (ma20Series) ma20Series.setData(sma20.list);
+        if (ma60Series) ma60Series.setData(sma60.list);
+        if (chart) chart.timeScale().fitContent();
+
+        updateLegendBar(items && items.length ? items[items.length - 1] : null);
+    }
+
+    function toggleMA(period, btnEl) {
+        maVisible[period] = !maVisible[period];
+        if (btnEl) btnEl.classList.toggle('active', maVisible[period]);
+        const target = { 5: ma5Series, 20: ma20Series, 60: ma60Series }[period];
+        if (target) target.applyOptions({ visible: maVisible[period] });
+        updateLegendBar(latestKlineItems && latestKlineItems.length ? latestKlineItems[latestKlineItems.length - 1] : null);
+    }
+
+    async function parseJsonResponse(res) {
+        const text = await res.text();
+        let data;
+        try { data = JSON.parse(text); } catch (err) { throw new Error(`伺服器回傳非 JSON 回應 (HTTP ${res.status})`); }
+        if (res.status === 401 && data.redirect) window.location.href = data.redirect;
+        return data;
+    }
+
+    async function switchPeriod(period) {
+        activePeriod = period;
+        const buttons = document.querySelectorAll('#periodSelector button');
+        buttons.forEach(btn => {
+            const isTarget = btn.dataset.period === period;
+            btn.classList.toggle('btn-primary', isTarget);
+            btn.classList.toggle('active', isTarget);
+            btn.classList.toggle('btn-outline-secondary', !isTarget);
+            btn.disabled = true;
+        });
+        try {
+            const res = await fetch(`/api/stock/${encodeURIComponent(currentSymbol)}?period=${encodeURIComponent(period)}`);
+            const data = await parseJsonResponse(res);
+            if (data.success && Array.isArray(data.kline)) {
+                latestKlineItems = data.kline;
+                renderKlineData(latestKlineItems);
+                const badge = document.getElementById('klinePeriodBadge');
+                if (badge) badge.textContent = period.toUpperCase();
+            }
+        } catch (err) {
+            console.error('切換 K 線區間失敗:', err);
+        } finally {
+            buttons.forEach(btn => { btn.disabled = false; });
+        }
+    }
+
+    initChart();
+
+    // ==================== 2. 證交所真實五檔渲染與即時同步 ==================== //
+    function renderOrderbook(ob, sess) {
+        currentOrderbook = ob;
+        if (sess) currentSession = sess;
+
+        const asksEl = document.getElementById('orderbookAsks');
+        const bidsEl = document.getElementById('orderbookBids');
+        const askUnitEl = document.getElementById('obAskUnit');
+        const bidUnitEl = document.getElementById('obBidUnit');
+        const metaEl = document.getElementById('orderbookMetaTime');
+        const lastTradeEl = document.getElementById('obLastTrade');
+        const sessBadge = document.getElementById('marketSessionBadge');
+
+        if (!ob) {
+            asksEl.innerHTML = '<div class="text-center text-muted small py-3">無法取得證交所五檔資料</div>';
+            bidsEl.innerHTML = '';
+            return;
+        }
+
+        const isOdd = Boolean(ob.odd_lot);
+        if (askUnitEl) askUnitEl.textContent = isOdd ? '量(股)' : '量(張)';
+        if (bidUnitEl) bidUnitEl.textContent = isOdd ? '量(股)' : '量(張)';
+        if (metaEl) metaEl.textContent = `${ob.quote_time || ob.quote_date}`;
+
+        if (sessBadge && currentSession) {
+            sessBadge.textContent = currentSession.label;
+            sessBadge.className = `badge ${currentSession.can_match_now ? 'bg-success bg-opacity-10 text-success border border-success border-opacity-25' : 'bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25'}`;
+        }
+
+        const prevClose = Number(ob.prev_close || 0);
+        const refPrice = ob.last_trade_price || prevClose || currentPrice;
+        if (ob.last_trade_price) {
+            currentPrice = Number(ob.last_trade_price);
+        }
+
+        // 更新頂部報價看板的證交所真實價與漲跌停
+        const quoteDateEl = document.getElementById('quoteDate');
+        if (quoteDateEl) quoteDateEl.textContent = `${ob.quote_date || ''} ${ob.quote_time || ''}`.trim();
+
+        const priceEl = document.getElementById('quotePrice');
+        const changeEl = document.getElementById('quoteChange');
+        if (priceEl && refPrice) {
+            const diff = prevClose > 0 ? (refPrice - prevClose) : 0;
+            const diffPct = prevClose > 0 ? (diff / prevClose) * 100 : 0;
+            priceEl.textContent = `NT$ ${Number(refPrice).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            priceEl.className = `fs-3 fw-bold mono ${diff > 0 ? 'text-up' : (diff < 0 ? 'text-down' : '')}`;
+            if (changeEl && prevClose > 0) {
+                const pfx = diff > 0 ? '▲ +' : (diff < 0 ? '▼ ' : '');
+                const pctPfx = diffPct > 0 ? '+' : '';
+                changeEl.innerHTML = `${pfx}${diff.toFixed(2)} <span class="small">(${pctPfx}${diffPct.toFixed(2)}%)</span>`;
+                changeEl.className = `mono fs-6 fw-bold px-2 py-1 rounded-3 ${diff > 0 ? 'text-up bg-up-light' : (diff < 0 ? 'text-down bg-down-light' : 'text-muted surface-subtle')}`;
+            }
+        }
+        if (ob.open && document.getElementById('quoteOpen')) document.getElementById('quoteOpen').textContent = Number(ob.open).toFixed(2);
+        if (ob.high && document.getElementById('quoteHigh')) document.getElementById('quoteHigh').textContent = Number(ob.high).toFixed(2);
+        if (ob.low && document.getElementById('quoteLow')) document.getElementById('quoteLow').textContent = Number(ob.low).toFixed(2);
+        if (ob.prev_close && document.getElementById('quotePrevClose')) document.getElementById('quotePrevClose').textContent = Number(ob.prev_close).toFixed(2);
+        if (ob.total_volume && document.getElementById('quoteVolume')) document.getElementById('quoteVolume').textContent = `${Number(ob.total_volume).toLocaleString()} 張`;
+
+        const upBadge = document.getElementById('badgeLimitUp');
+        const dnBadge = document.getElementById('badgeLimitDown');
+        if (upBadge && ob.limit_up) {
+            upBadge.textContent = `漲停 ${Number(ob.limit_up).toFixed(2)}`;
+            upBadge.onclick = () => pickBookPrice(ob.limit_up);
+            upBadge.classList.remove('d-none');
+        }
+        if (dnBadge && ob.limit_down) {
+            dnBadge.textContent = `跌停 ${Number(ob.limit_down).toFixed(2)}`;
+            dnBadge.onclick = () => pickBookPrice(ob.limit_down);
+            dnBadge.classList.remove('d-none');
+        }
+
+        if (lastTradeEl) {
+            if (ob.last_trade_price) {
+                const volText = ob.last_trade_vol ? ` (${ob.last_trade_vol.toLocaleString()})` : '';
+                const cls = prevClose > 0 ? (ob.last_trade_price > prevClose ? 'text-up' : (ob.last_trade_price < prevClose ? 'text-down' : '')) : '';
+                lastTradeEl.innerHTML = `<span class="${cls}">NT$ ${Number(ob.last_trade_price).toFixed(2)}${volText}</span>`;
+            } else if (ob.trial_price) {
+                lastTradeEl.innerHTML = `<span class="text-warning">試撮 ${Number(ob.trial_price).toFixed(2)}</span>`;
+            } else {
+                lastTradeEl.textContent = '-';
+            }
+        }
+
+        const asks = Array.isArray(ob.asks) ? ob.asks : [];
+        const bids = Array.isArray(ob.bids) ? ob.bids : [];
+        const askQtyVal = lvl => isOdd ? lvl.shares : (lvl.lots || Math.round(lvl.shares / 1000));
+        const bidQtyVal = lvl => isOdd ? lvl.shares : (lvl.lots || Math.round(lvl.shares / 1000));
+        const maxQty = Math.max(1, ...asks.map(askQtyVal), ...bids.map(bidQtyVal));
+
+        if (!asks.length) {
+            asksEl.innerHTML = '<div class="text-center text-muted small py-2 surface-subtle rounded">無委賣掛單</div>';
+        } else {
+            const asksTopDown = asks.slice().reverse();
+            asksEl.innerHTML = asksTopDown.map((lvl, idx) => {
+                const rank = asks.length - idx;
+                const qVal = askQtyVal(lvl);
+                const wPct = Math.round((qVal / maxQty) * 100);
+                return `<div class="orderbook-row mono mb-1" onclick="pickBookPrice(${lvl.price})">
+                    <div class="orderbook-depth-bar" style="width:${wPct}%; background:rgba(5,150,105,0.14);"></div>
+                    <span class="text-muted small">賣${rank}</span>
+                    <span class="fw-bold text-down">${Number(lvl.price).toFixed(2)}</span>
+                    <span class="fw-semibold">${qVal.toLocaleString()}</span>
+                </div>`;
+            }).join('');
+        }
+
+        if (!bids.length) {
+            bidsEl.innerHTML = '<div class="text-center text-muted small py-2 surface-subtle rounded">無委買掛單</div>';
+        } else {
+            bidsEl.innerHTML = bids.map((lvl, idx) => {
+                const qVal = bidQtyVal(lvl);
+                const wPct = Math.round((qVal / maxQty) * 100);
+                return `<div class="orderbook-row mono mb-1" onclick="pickBookPrice(${lvl.price})">
+                    <div class="orderbook-depth-bar" style="width:${wPct}%; background:rgba(225,29,72,0.14);"></div>
+                    <span class="text-muted small">買${idx + 1}</span>
+                    <span class="fw-bold text-up">${Number(lvl.price).toFixed(2)}</span>
+                    <span class="fw-semibold">${qVal.toLocaleString()}</span>
+                </div>`;
+            }).join('');
+        }
+
+        const sumBid = bids.reduce((acc, x) => acc + bidQtyVal(x), 0);
+        const sumAsk = asks.reduce((acc, x) => acc + askQtyVal(x), 0);
+        const totalBoth = sumBid + sumAsk;
+        const bidPct = totalBoth > 0 ? Math.round((sumBid / totalBoth) * 100) : 50;
+        const askPct = 100 - bidPct;
+        const unitStr = isOdd ? '股' : '張';
+        document.getElementById('obTotalBidText').textContent = `買 ${sumBid.toLocaleString()} ${unitStr}`;
+        document.getElementById('obTotalAskText').textContent = `賣 ${sumAsk.toLocaleString()} ${unitStr}`;
+        document.getElementById('obBidPowerBar').style.width = `${bidPct}%`;
+        document.getElementById('obAskPowerBar').style.width = `${askPct}%`;
+
+        applySessionConstraints();
+        calculateOrder();
+    }
+
+    async function fetchOrderbook(oddFlag) {
+        const useOdd = oddFlag !== undefined ? oddFlag : isOddBoard;
+        const res = await fetch(`/api/orderbook/${encodeURIComponent(currentSymbol)}?odd_lot=${useOdd ? 1 : 0}`);
+        const data = await parseJsonResponse(res);
+        if (data.success) {
+            if (data.account) {
+                userCashBalance = data.account.cash_balance;
+                userReservedCash = data.account.reserved_cash;
+                if (data.account.available_cash !== undefined) userAvailableCash = data.account.available_cash;
+                if (data.account.t2_net_settlement !== undefined) userT2Net = data.account.t2_net_settlement;
+                userHoldingQty = data.account.holding_qty;
+                userAvailableQty = data.account.available_holding_qty;
+                userHoldingAvgCost = data.account.holding_avg_cost;
+                updateHoldingDisplay();
+            }
+            renderOrderbook(data.orderbook, data.session);
+        }
+    }
+
+    async function switchBoardMode(oddFlag) {
+        isOddBoard = Boolean(oddFlag);
+        document.getElementById('btnBookWhole').className = isOddBoard ? 'btn btn-outline-secondary' : 'btn btn-primary active';
+        document.getElementById('btnBookOdd').className = isOddBoard ? 'btn btn-primary active' : 'btn btn-outline-secondary';
+
+        if (isOddBoard) {
+            document.getElementById('modeOdd').checked = true;
+        } else {
+            document.getElementById('modeWhole').checked = true;
+        }
+        onLotModeChange(false);
+        try {
+            await fetchOrderbook(isOddBoard);
+        } catch (err) {
+            console.error('切換五檔盤別失敗:', err);
+        }
+    }
+
+    async function refreshAllMarketData() {
+        const btn = document.getElementById('btnRefreshQuote');
+        const icon = document.getElementById('refreshIcon');
+        if (btn) btn.disabled = true;
+        if (icon) icon.classList.add('spin-anim');
+        try {
+            await fetchOrderbook(isOddBoard);
+            await refreshOrders();
+        } catch (err) {
+            console.error('同步市場資料失敗:', err);
+        } finally {
+            if (btn) btn.disabled = false;
+            if (icon) icon.classList.remove('spin-anim');
+        }
+    }
+
+    // ==================== 3. 委託表單、升降單位與五檔穿價試算 ==================== //
+    const modeWholeRadio = document.getElementById('modeWhole');
+    const modeOddRadio = document.getElementById('modeOdd');
+    const radioBuy = document.getElementById('typeBuy');
+    const radioSell = document.getElementById('typeSell');
+    const orderTypeSelect = document.getElementById('orderTypeSelect');
+    const tifSelect = document.getElementById('tifSelect');
+    const orderLimitPriceInput = document.getElementById('orderLimitPrice');
+    const orderMainQtyInput = document.getElementById('orderMainQty');
+    const limitPriceBox = document.getElementById('limitPriceBox');
+    const marketPriceNotice = document.getElementById('marketPriceNotice');
+    const tickSizeHintEl = document.getElementById('tickSizeHint');
+    const qtyFieldLabelEl = document.getElementById('qtyFieldLabel');
+    const qtyTotalSharesLabelEl = document.getElementById('qtyTotalSharesLabel');
+    const matchPreviewBannerEl = document.getElementById('matchPreviewBanner');
+    const orderGrossCostEl = document.getElementById('orderGrossCost');
+    const orderFeeEl = document.getElementById('orderFee');
+    const orderTaxRowEl = document.getElementById('orderTaxRow');
+    const orderTaxEl = document.getElementById('orderTax');
+    const orderNetLabelEl = document.getElementById('orderNetLabel');
+    const orderTotalCostEl = document.getElementById('orderTotalCost');
+    const orderEstPnlRowEl = document.getElementById('orderEstPnlRow');
+    const orderEstPnlEl = document.getElementById('orderEstPnl');
+    const validationHintEl = document.getElementById('validationHint');
+    const btnSubmitOrder = document.getElementById('btnSubmitOrder');
+    const btnSubmitText = document.getElementById('btnSubmitText');
+
+    function isEtfCode(sym) {
+        return String(sym || '').split('.')[0].startsWith('00');
+    }
+
+    function getTickSize(price) {
+        const p = Number(price) || 0;
+        if (isEtfCode(currentSymbol)) return p < 50 ? 0.01 : 0.05;
+        if (p < 10) return 0.01;
+        if (p < 50) return 0.05;
+        if (p < 100) return 0.1;
+        if (p < 500) return 0.5;
+        if (p < 1000) return 1.0;
+        return 5.0;
+    }
+
+    function stepPrice(deltaSteps) {
+        let cur = parseFloat(orderLimitPriceInput.value) || currentPrice || 100;
+        const dir = deltaSteps >= 0 ? 1 : -1;
+        for (let i = 0; i < Math.abs(deltaSteps); i++) {
+            const probe = dir > 0 ? cur : Math.max(0.01, cur - 0.0001);
+            const tick = getTickSize(probe);
+            const nxt = Math.round((cur + tick * dir) * 100) / 100;
+            if (nxt > 0) cur = nxt;
+        }
+        orderLimitPriceInput.value = cur.toFixed(2);
+        calculateOrder();
+    }
+
+    function pickBookPrice(p) {
+        orderTypeSelect.value = 'LIMIT';
+        orderLimitPriceInput.value = Number(p).toFixed(2);
+        applySessionConstraints();
+        calculateOrder();
+    }
+
+    function applySessionConstraints() {
+        const isOdd = modeOddRadio.checked;
+        const canImmediate = currentSession && currentSession.can_match_now;
+        const mustLimitRod = isOdd || !canImmediate;
+
+        const mktOpt = orderTypeSelect.querySelector('option[value="MARKET"]');
+        const iocOpt = tifSelect.querySelector('option[value="IOC"]');
+        const fokOpt = tifSelect.querySelector('option[value="FOK"]');
+
+        if (mustLimitRod) {
+            orderTypeSelect.value = 'LIMIT';
+            tifSelect.value = 'ROD';
+            if (mktOpt) mktOpt.disabled = true;
+            if (iocOpt) iocOpt.disabled = true;
+            if (fokOpt) fokOpt.disabled = true;
+        } else {
+            if (mktOpt) mktOpt.disabled = false;
+            if (iocOpt) iocOpt.disabled = false;
+            if (fokOpt) fokOpt.disabled = false;
+        }
+
+        const isMarket = orderTypeSelect.value === 'MARKET';
+        if (isMarket) {
+            limitPriceBox.classList.add('d-none');
+            marketPriceNotice.classList.remove('d-none');
+        } else {
+            limitPriceBox.classList.remove('d-none');
+            marketPriceNotice.classList.add('d-none');
+        }
+    }
+
+    function onLotModeChange(shouldFetch = true) {
+        const isOdd = modeOddRadio.checked;
+        const badge = document.getElementById('ticketModeBadge');
+        if (isOdd) {
+            if (badge) badge.textContent = '零股';
+            qtyFieldLabelEl.textContent = '數量 (股)';
+            orderMainQtyInput.max = 999;
+            if ((parseInt(orderMainQtyInput.value, 10) || 1) >= 1000 || parseInt(orderMainQtyInput.value, 10) <= 0) {
+                orderMainQtyInput.value = 100;
+            }
+            document.getElementById('btnQtyMinusBig').textContent = '-100';
+            document.getElementById('btnQtyMinusOne').textContent = '-10';
+            document.getElementById('btnQtyPlusOne').textContent = '+10';
+            document.getElementById('btnQtyPlusBig').textContent = '+100';
+            document.getElementById('btnQtyMinusBig').onclick = () => adjustMainQty(-100);
+            document.getElementById('btnQtyMinusOne').onclick = () => adjustMainQty(-10);
+            document.getElementById('btnQtyPlusOne').onclick = () => adjustMainQty(10);
+            document.getElementById('btnQtyPlusBig').onclick = () => adjustMainQty(100);
+        } else {
+            if (badge) badge.textContent = '整股';
+            qtyFieldLabelEl.textContent = '數量 (張)';
+            orderMainQtyInput.max = 499;
+            if ((parseInt(orderMainQtyInput.value, 10) || 1) > 499) {
+                orderMainQtyInput.value = 1;
+            }
+            document.getElementById('btnQtyMinusBig').textContent = '-5';
+            document.getElementById('btnQtyMinusOne').textContent = '-1';
+            document.getElementById('btnQtyPlusOne').textContent = '+1';
+            document.getElementById('btnQtyPlusBig').textContent = '+5';
+            document.getElementById('btnQtyMinusBig').onclick = () => adjustMainQty(-5);
+            document.getElementById('btnQtyMinusOne').onclick = () => adjustMainQty(-1);
+            document.getElementById('btnQtyPlusOne').onclick = () => adjustMainQty(1);
+            document.getElementById('btnQtyPlusBig').onclick = () => adjustMainQty(5);
+        }
+        applySessionConstraints();
+        calculateOrder();
+        if (shouldFetch && isOdd !== isOddBoard) {
+            switchBoardMode(isOdd);
+        }
+    }
+
+    function getOrderShares() {
+        const raw = parseInt(orderMainQtyInput.value, 10) || 0;
+        return modeOddRadio.checked ? raw : raw * 1000;
+    }
+
+    function adjustMainQty(delta) {
+        const cur = parseInt(orderMainQtyInput.value, 10) || 0;
+        const maxVal = modeOddRadio.checked ? 999 : 499;
+        orderMainQtyInput.value = Math.min(maxVal, Math.max(1, cur + delta));
+        calculateOrder();
+    }
+
+    function estimateFee(gross, qty) {
+        if (qty <= 0 || gross <= 0) return 0;
+        const minFee = qty < 1000 ? 1 : 20;
+        return Math.max(minFee, Math.floor(gross * 0.001425 * feeDiscount));
+    }
+
+    function estimateTax(gross, side) {
+        if (side !== 'SELL' || gross <= 0) return 0;
+        const rate = isEtfCode(currentSymbol) ? 0.001 : 0.003;
+        return Math.floor(gross * rate);
+    }
+
+    function simulateOrderbookPreview(side, orderType, tif, shares, limitPrice) {
+        if (!currentOrderbook) {
+            return { status: 'NO_BOOK', text: '無五檔資料', gross: 0, fillShares: 0, avgPrice: limitPrice || currentPrice };
+        }
+        const canNow = currentSession && currentSession.can_match_now;
+        if (!canNow) {
+            const p = limitPrice || currentPrice || 0;
+            return {
+                status: 'PENDING_SESSION',
+                text: '盤後預約掛單',
+                gross: Math.round(shares * p),
+                fillShares: 0,
+                avgPrice: p,
+            };
+        }
+
+        const levels = side === 'BUY' ? (currentOrderbook.asks || []) : (currentOrderbook.bids || []);
+        let rem = shares;
+        let fillShares = 0;
+        let fillGross = 0;
+
+        for (const lvl of levels) {
+            if (rem <= 0) break;
+            if (orderType === 'LIMIT') {
+                if (side === 'BUY' && lvl.price > limitPrice) break;
+                if (side === 'SELL' && lvl.price < limitPrice) break;
+            }
+            const take = Math.min(rem, lvl.shares);
+            fillShares += take;
+            fillGross += take * lvl.price;
+            rem -= take;
+        }
+
+        if (tif === 'FOK' && rem > 0) {
+            return { status: 'FOK_CANCEL', text: 'FOK 量不足將取消', gross: 0, fillShares: 0, avgPrice: 0 };
+        }
+        if (tif === 'IOC' && fillShares === 0) {
+            return { status: 'IOC_CANCEL', text: 'IOC 無對手價將取消', gross: 0, fillShares: 0, avgPrice: 0 };
+        }
+
+        if (fillShares === shares) {
+            const avg = Math.round((fillGross / fillShares) * 100) / 100;
+            return { status: 'FILLED', text: `預估即刻成交 (均價 ${avg.toFixed(2)})`, gross: Math.round(fillGross), fillShares, avgPrice: avg };
+        }
+
+        const refP = limitPrice || (side === 'BUY' ? (currentOrderbook.limit_up || currentPrice) : (currentOrderbook.limit_down || currentPrice)) || 0;
+        if (fillShares > 0) {
+            const avg = Math.round((fillGross / fillShares) * 100) / 100;
+            return { status: 'PARTIAL', text: `部分成交 ${fillShares.toLocaleString()} 股 (均價 ${avg.toFixed(2)})`, gross: Math.round(fillGross + (tif === 'ROD' ? rem * refP : 0)), fillShares, avgPrice: avg };
+        }
+
+        return { status: 'PENDING', text: `排隊掛單 (NT$ ${Number(refP).toFixed(2)})`, gross: Math.round(shares * refP), fillShares: 0, avgPrice: refP };
+    }
+
+    function updateHoldingDisplay() {
+        document.getElementById('displayCashBalance').textContent = `NT$ ${Math.round(userCashBalance).toLocaleString()}`;
+        const availCashEl = document.getElementById('displayAvailableCash');
+        if (availCashEl) availCashEl.textContent = `NT$ ${Math.round(userAvailableCash).toLocaleString()}`;
+
+        const t2Row = document.getElementById('displayT2NetRow');
+        const t2Val = document.getElementById('displayT2Net');
+        if (t2Row && t2Val) {
+            if (userT2Net !== 0) {
+                const sign = userT2Net > 0 ? '+' : '-';
+                t2Val.textContent = `${sign}NT$ ${Math.abs(Math.round(userT2Net)).toLocaleString()}`;
+                t2Val.className = `mono ${userT2Net > 0 ? 'text-up' : 'text-down'}`;
+                t2Row.classList.remove('d-none');
+            } else {
+                t2Row.classList.add('d-none');
+            }
+        }
+
+        document.getElementById('displayAvailQty').textContent = `${userAvailableQty.toLocaleString()}`;
+        document.getElementById('displayHoldingQty').textContent = `${userHoldingQty.toLocaleString()}`;
+        const resRow = document.getElementById('displayReservedCashRow');
+        const resVal = document.getElementById('displayReservedCash');
+        if (resRow && resVal) {
+            if (userReservedCash > 0) {
+                resVal.textContent = `NT$ ${Math.round(userReservedCash).toLocaleString()}`;
+                resRow.classList.remove('d-none');
+            } else {
+                resRow.classList.add('d-none');
+            }
+        }
+        const avgEl = document.getElementById('displayHoldingAvgCost');
+        if (avgEl) {
+            avgEl.textContent = (userHoldingQty > 0 && userHoldingAvgCost > 0)
+                ? `NT$ ${Number(userHoldingAvgCost).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                : '-';
+        }
+    }
+
+    function calculateOrder() {
+        applySessionConstraints();
+        const isOdd = modeOddRadio.checked;
+        const shares = getOrderShares();
+        const side = radioBuy.checked ? 'BUY' : 'SELL';
+        const orderType = orderTypeSelect.value;
+        const tif = tifSelect.value;
+        const limitPrice = parseFloat(orderLimitPriceInput.value) || 0;
+
+        qtyTotalSharesLabelEl.textContent = `${shares.toLocaleString()} 股`;
+        if (orderType === 'LIMIT') {
+            tickSizeHintEl.textContent = `每檔 ${getTickSize(limitPrice)} 元`;
+        }
+
+        const preview = simulateOrderbookPreview(side, orderType, tif, shares, limitPrice);
+        if (matchPreviewBannerEl) {
+            matchPreviewBannerEl.textContent = preview.text;
+            matchPreviewBannerEl.className = `small fw-semibold mb-1 text-truncate ${
+                preview.status === 'FILLED' ? 'text-primary' :
+                (preview.status === 'FOK_CANCEL' || preview.status === 'IOC_CANCEL' || preview.status === 'NO_BOOK' ? 'text-danger' : 'text-warning')
+            }`;
+        }
+
+        const estGross = preview.gross;
+        const fee = estimateFee(estGross, shares);
+        const tax = estimateTax(estGross, side);
+        const netTotal = side === 'BUY' ? (estGross + fee) : Math.max(0, estGross - fee - tax);
+
+        orderGrossCostEl.textContent = `NT$ ${estGross.toLocaleString()}`;
+        orderFeeEl.textContent = `NT$ ${fee.toLocaleString()}`;
+        if (side === 'BUY') {
+            orderTaxRowEl.classList.add('d-none');
+            orderNetLabelEl.textContent = '預估實付';
+            orderEstPnlRowEl.classList.add('d-none');
+        } else {
+            orderTaxRowEl.classList.remove('d-none');
+            orderTaxEl.textContent = `NT$ ${tax.toLocaleString()}`;
+            orderNetLabelEl.textContent = '預估實收';
+            if (shares > 0 && userHoldingQty > 0 && userHoldingAvgCost > 0 && estGross > 0) {
+                const costBasis = shares * userHoldingAvgCost;
+                const estPnl = Math.round(netTotal - costBasis);
+                const estPct = ((netTotal - costBasis) / costBasis) * 100;
+                const sign = estPnl > 0 ? '+' : (estPnl < 0 ? '-' : '');
+                const pctSign = estPct > 0 ? '+' : '';
+                orderEstPnlEl.textContent = `${sign}NT$ ${Math.abs(estPnl).toLocaleString()} (${pctSign}${estPct.toFixed(2)}%)`;
+                orderEstPnlEl.className = `small fw-bold mono ${estPnl > 0 ? 'text-up' : (estPnl < 0 ? 'text-down' : 'text-muted')}`;
+                orderEstPnlRowEl.classList.remove('d-none');
+            } else {
+                orderEstPnlRowEl.classList.add('d-none');
+            }
+        }
+        orderTotalCostEl.textContent = `NT$ ${netTotal.toLocaleString()}`;
+
+        validationHintEl.classList.add('d-none');
+        btnSubmitOrder.disabled = false;
+
+        if (!currentOrderbook) {
+            validationHintEl.textContent = '無法取得證交所即時五檔報價，已禁止下單';
+            validationHintEl.classList.remove('d-none');
+            btnSubmitOrder.disabled = true;
+            return;
+        }
+        if (shares <= 0 || (isOdd && shares >= 1000) || (!isOdd && (shares < 1000 || shares > 499000))) {
+            validationHintEl.textContent = isOdd ? '盤中零股委託須介於 1 ~ 999 股' : '整股委託須介於 1 ~ 499 張';
+            validationHintEl.classList.remove('d-none');
+            btnSubmitOrder.disabled = true;
+            return;
+        }
+
+        if (side === 'BUY') {
+            btnSubmitOrder.className = 'btn btn-danger w-100 py-2 fw-bold shadow-sm rounded-3 mt-auto';
+            btnSubmitText.textContent = (currentSession && currentSession.can_match_now) ? '送出買進委託' : '送出買進預約';
+            if (netTotal > userAvailableCash && preview.status !== 'FOK_CANCEL' && preview.status !== 'IOC_CANCEL') {
+                validationHintEl.textContent = `可用購買力不足！尚缺 NT$ ${(netTotal - userAvailableCash).toLocaleString()}`;
+                validationHintEl.classList.remove('d-none');
+                btnSubmitOrder.disabled = true;
+            }
+        } else {
+            btnSubmitOrder.className = 'btn btn-success w-100 py-2 fw-bold shadow-sm rounded-3 mt-auto';
+            btnSubmitText.textContent = (currentSession && currentSession.can_match_now) ? '送出賣出委託' : '送出賣出預約';
+            if (shares > userAvailableQty) {
+                validationHintEl.textContent = `可賣庫存不足！未圈存僅剩 ${userAvailableQty.toLocaleString()} 股`;
+                validationHintEl.classList.remove('d-none');
+                btnSubmitOrder.disabled = true;
+            }
+        }
+    }
+
+    function fillQuickRatio(ratio) {
+        radioBuy.checked = true;
+        const p = (orderTypeSelect.value === 'LIMIT' ? parseFloat(orderLimitPriceInput.value) : currentPrice) || 1;
+        const budget = Math.max(0, userAvailableCash) * ratio;
+        let maxShares = Math.floor(budget / (p * (1 + 0.001425 * feeDiscount)));
+        if (modeOddRadio.checked) {
+            orderMainQtyInput.value = Math.min(999, Math.max(1, maxShares));
+        } else {
+            orderMainQtyInput.value = Math.min(499, Math.max(1, Math.floor(maxShares / 1000)));
+        }
+        calculateOrder();
+    }
+
+    function fillAllHolding() {
+        radioSell.checked = true;
+        if (modeOddRadio.checked) {
+            orderMainQtyInput.value = Math.min(999, Math.max(1, userAvailableQty % 1000 || userAvailableQty));
+        } else {
+            orderMainQtyInput.value = Math.max(1, Math.floor(userAvailableQty / 1000));
+        }
+        calculateOrder();
+    }
+
+    modeWholeRadio.addEventListener('change', () => onLotModeChange(true));
+    modeOddRadio.addEventListener('change', () => onLotModeChange(true));
+    radioBuy.addEventListener('change', calculateOrder);
+    radioSell.addEventListener('change', calculateOrder);
+    orderTypeSelect.addEventListener('change', calculateOrder);
+    tifSelect.addEventListener('change', calculateOrder);
+    orderLimitPriceInput.addEventListener('input', calculateOrder);
+    orderMainQtyInput.addEventListener('input', calculateOrder);
+
+    // ==================== 4. 委託送出與委託匣刷新 / 刪單 ==================== //
+    function renderOrdersTable(orders) {
+        const tbody = document.getElementById('ordersTableBody');
+        if (!tbody) return;
+        if (!orders || !orders.length) {
+            tbody.innerHTML = '<tr><td colspan="11" class="text-center py-4 text-muted">目前尚無委託紀錄</td></tr>';
+            return;
+        }
+        tbody.innerHTML = orders.map(o => {
+            const sideBadge = o.side === 'BUY'
+                ? '<span class="badge badge-up rounded-pill">買進</span>'
+                : '<span class="badge badge-down rounded-pill">賣出</span>';
+            const lotBadge = `<span class="badge bg-secondary bg-opacity-10 text-secondary border ms-1">${o.odd_lot ? '零股' : '整股'}</span>`;
+            const priceText = o.limit_price !== null && o.limit_price !== undefined ? `NT$ ${Number(o.limit_price).toFixed(2)}` : '市價';
+            const fillAvgText = o.avg_fill_price ? `NT$ ${Number(o.avg_fill_price).toFixed(2)}` : '-';
+            const resText = o.reserved_cash ? `NT$ ${Math.round(o.reserved_cash).toLocaleString()}` : '-';
+            const st = String(o.status || '');
+            const stClass = st === 'FILLED' ? 'bg-success' : ((st === 'PENDING' || st === 'PARTIAL_PENDING') ? 'bg-warning text-dark' : (st === 'PARTIAL_CANCELLED' ? 'bg-info text-dark' : 'bg-secondary'));
+            const canCancel = st === 'PENDING' || st === 'PARTIAL_PENDING';
+            const safeOrderId = /^[A-Za-z0-9_-]{1,64}$/.test(String(o.id || '')) ? String(o.id) : '';
+            const safeSymbolParam = encodeURIComponent(o.clean_code || o.symbol || '');
+            return `<tr>
+                <td class="ps-4 small mono text-muted">${escapeHtml(o.created_at_iso || '')}</td>
+                <td class="fw-bold"><a href="/trade?symbol=${safeSymbolParam}" class="text-decoration-none">${escapeHtml(o.display_name || o.symbol)}</a> <span class="badge bg-secondary bg-opacity-10 text-secondary border mono ms-1">${escapeHtml(o.symbol)}</span></td>
+                <td class="text-center">${sideBadge} ${lotBadge}</td>
+                <td class="text-center small mono">${o.order_type === 'LIMIT' ? '限價' : '市價'} / ${escapeHtml(o.time_in_force)}</td>
+                <td class="text-end mono">${priceText}</td>
+                <td class="text-end mono">${Number(o.filled_quantity || 0).toLocaleString()} / ${Number(o.requested_quantity || 0).toLocaleString()}</td>
+                <td class="text-end mono">${fillAvgText}</td>
+                <td class="text-end mono text-warning">${resText}</td>
+                <td class="text-center"><span class="badge rounded-pill ${stClass}">${escapeHtml(st)}</span></td>
+                <td class="small text-muted">${escapeHtml(o.status_note || '')}</td>
+                <td class="text-center pe-4">${canCancel && safeOrderId ? `<button type="button" class="btn btn-outline-danger btn-sm rounded-pill px-3" data-order-id="${escapeHtml(safeOrderId)}" onclick="cancelOrder(this.dataset.orderId, this)">刪單</button>` : '<span class="text-muted small">-</span>'}</td>
+            </tr>`;
+        }).join('');
+    }
+
+    async function refreshOrders() {
+        try {
+            const res = await fetch('/api/orders');
+            const data = await parseJsonResponse(res);
+            if (data.success) {
+                if (data.cash_balance !== undefined) userCashBalance = data.cash_balance;
+                if (data.reserved_cash !== undefined) userReservedCash = data.reserved_cash;
+                if (data.available_cash !== undefined) userAvailableCash = data.available_cash;
+                if (data.t2_net_settlement !== undefined) userT2Net = data.t2_net_settlement;
+                updateHoldingDisplay();
+                renderOrdersTable(data.orders || []);
+            }
+        } catch (err) {
+            console.error('更新委託列表失敗:', err);
+        }
+    }
+
+    async function cancelOrder(orderId, btnEl) {
+        if (btnEl) btnEl.disabled = true;
+        try {
+            const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/cancel`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+            });
+            const data = await parseJsonResponse(res);
+            if (data.success) {
+                await fetchOrderbook(isOddBoard);
+                await refreshOrders();
+            } else {
+                alert(data.message || '刪單失敗');
+                if (btnEl) btnEl.disabled = false;
+            }
+        } catch (err) {
+            alert('刪單連線失敗: ' + err.message);
+            if (btnEl) btnEl.disabled = false;
+        }
+    }
+
+    document.getElementById('orderForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const shares = getOrderShares();
+        const side = radioBuy.checked ? 'BUY' : 'SELL';
+        const orderType = orderTypeSelect.value;
+        const tif = tifSelect.value;
+        const limitPrice = orderType === 'LIMIT' ? parseFloat(orderLimitPriceInput.value) : null;
+
+        const spinner = document.getElementById('orderSpinner');
+        const alertEl = document.getElementById('orderResultAlert');
+        btnSubmitOrder.disabled = true;
+        spinner.classList.remove('d-none');
+        alertEl.classList.add('d-none');
+
+        try {
+            const res = await fetch("{{ url_for('api_execute_trade') }}", {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    symbol: currentSymbol,
+                    type: side,
+                    quantity: shares,
+                    order_type: orderType,
+                    time_in_force: tif,
+                    limit_price: limitPrice,
+                })
+            });
+            const data = await parseJsonResponse(res);
+            if (data.success) {
+                alertEl.className = 'alert alert-success mt-2 small mb-0';
+                alertEl.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> ';
+                alertEl.appendChild(document.createTextNode(data.message));
+                alertEl.classList.remove('d-none');
+            } else {
+                alertEl.className = 'alert alert-danger mt-2 small mb-0';
+                alertEl.innerHTML = '<i class="bi bi-x-circle-fill me-1"></i> ';
+                alertEl.appendChild(document.createTextNode(data.message || '委託未能成交'));
+                alertEl.classList.remove('d-none');
+            }
+            if (data.data) {
+                if (data.data.cash_balance !== undefined) userCashBalance = data.data.cash_balance;
+                if (data.data.reserved_cash !== undefined) userReservedCash = data.data.reserved_cash;
+                if (data.data.available_cash !== undefined) userAvailableCash = data.data.available_cash;
+                if (data.data.t2_net_settlement !== undefined) userT2Net = data.data.t2_net_settlement;
+                if (data.data.holding) {
+                    userHoldingQty = data.data.holding.total_quantity;
+                    userHoldingAvgCost = data.data.holding.average_cost || 0;
+                }
+                if (data.data.available_holding_qty !== undefined) {
+                    userAvailableQty = data.data.available_holding_qty;
+                }
+            }
+            updateHoldingDisplay();
+            await refreshOrders();
+            await fetchOrderbook(isOddBoard);
+        } catch (err) {
+            alertEl.className = 'alert alert-danger mt-2 small mb-0';
+            alertEl.innerHTML = '<i class="bi bi-x-circle-fill me-1"></i> ';
+            alertEl.appendChild(document.createTextNode(`連線錯誤: ${err.message}`));
+            alertEl.classList.remove('d-none');
+        } finally {
+            spinner.classList.add('d-none');
+            calculateOrder();
+        }
+    });
+
+    // 初始化渲染與 5 秒即時輪詢
+    renderOrderbook(currentOrderbook, currentSession);
+    updateHoldingDisplay();
+
+    setInterval(() => {
+        const autoEl = document.getElementById('autoSyncSwitch');
+        if (autoEl && autoEl.checked && !document.hidden) {
+            fetchOrderbook(isOddBoard).then(refreshOrders).catch(() => {});
+        }
+    }, 5000);
+</script>
+{% endif %}
+{% endblock %}

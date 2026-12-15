@@ -1,0 +1,449 @@
+{% extends "base.html" %}
+
+{% block title %}登入與註冊{% endblock %}
+
+{% block styles %}
+<style>
+    .auth-card {
+        max-width: 470px;
+        margin: 42px auto;
+        border-radius: 18px;
+    }
+    .auth-logo-badge {
+        width: 62px;
+        height: 62px;
+        border-radius: 16px;
+        background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+        color: #ffffff;
+        box-shadow: 0 8px 20px rgba(37, 99, 235, 0.28);
+    }
+    .auth-feature-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 600;
+        background-color: var(--bg-subtle);
+        border: 1px solid var(--border-color);
+        color: var(--text-muted);
+    }
+    .auth-nav .nav-link {
+        font-weight: 600;
+        color: var(--text-muted);
+        border: none;
+        border-bottom: 2px solid transparent;
+        padding: 12px 20px;
+    }
+    .auth-nav .nav-link.active {
+        color: var(--accent);
+        border-bottom: 2px solid var(--accent);
+        background: transparent;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="card auth-card shadow-sm p-4 p-sm-4">
+        <div class="text-center mb-4">
+            <div class="d-inline-flex align-items-center justify-content-center auth-logo-badge mb-3">
+                <i class="bi bi-shield-lock-fill fs-3"></i>
+            </div>
+            <h4 class="fw-bold mb-1">台股虛擬交易帳戶</h4>
+            <p class="text-muted small mb-2">使用 Firebase Authentication 安全驗證，立即練習台股投資</p>
+            <div class="d-flex flex-wrap justify-content-center gap-1">
+                <span class="auth-feature-pill"><i class="bi bi-cash-coin text-warning"></i> NT$ 100萬模擬金</span>
+                <span class="auth-feature-pill"><i class="bi bi-graph-up-arrow text-up"></i> 台股紅漲綠跌K線</span>
+                <span class="auth-feature-pill"><i class="bi bi-calculator text-primary"></i> 真實稅費試算</span>
+            </div>
+        </div>
+
+        <!-- 登入 / 註冊切換分頁 -->
+        <ul class="nav nav-tabs auth-nav justify-content-center mb-4" id="authTab" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="signin-tab" data-bs-toggle="tab" data-bs-target="#signin-pane" type="button" role="tab">帳號登入</button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="signup-tab" data-bs-toggle="tab" data-bs-target="#signup-pane" type="button" role="tab">快速註冊</button>
+            </li>
+        </ul>
+
+        <div class="tab-content" id="authTabContent">
+            <!-- 登入表單 -->
+            <div class="tab-pane fade show active" id="signin-pane" role="tabpanel">
+                <form id="formSignIn">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">電子郵件 (Email)</label>
+                        <div class="input-group">
+                            <span class="input-group-text surface-subtle"><i class="bi bi-envelope"></i></span>
+                            <input type="email" class="form-control" id="loginEmail" placeholder="name@example.com" required>
+                        </div>
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label small fw-bold">密碼 (Password)</label>
+                        <div class="input-group">
+                            <span class="input-group-text surface-subtle"><i class="bi bi-key"></i></span>
+                            <input type="password" class="form-control" id="loginPassword" placeholder="••••••••" required>
+                            <button class="btn btn-outline-secondary" type="button" onclick="togglePasswordVisibility('loginPassword', this)" aria-label="顯示或隱藏密碼">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100 py-2 fw-bold rounded-3" id="btnSignIn">
+                        <span class="spinner-border spinner-border-sm me-1 d-none" id="spinnerSignIn"></span>
+                        立即登入
+                    </button>
+                </form>
+            </div>
+
+            <!-- 註冊表單 -->
+            <div class="tab-pane fade" id="signup-pane" role="tabpanel">
+                <form id="formSignUp">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">電子郵件 (Email)</label>
+                        <div class="input-group">
+                            <span class="input-group-text surface-subtle"><i class="bi bi-envelope"></i></span>
+                            <input type="email" class="form-control" id="regEmail" placeholder="name@example.com" required>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">設定密碼 (至少 6 個字元)</label>
+                        <div class="input-group">
+                            <span class="input-group-text surface-subtle"><i class="bi bi-key"></i></span>
+                            <input type="password" class="form-control" id="regPassword" placeholder="••••••••" minlength="6" required>
+                            <button class="btn btn-outline-secondary" type="button" onclick="togglePasswordVisibility('regPassword', this)" aria-label="顯示或隱藏密碼">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label small fw-bold">確認密碼</label>
+                        <div class="input-group">
+                            <span class="input-group-text surface-subtle"><i class="bi bi-shield-check"></i></span>
+                            <input type="password" class="form-control" id="regPasswordConfirm" placeholder="••••••••" minlength="6" required>
+                            <button class="btn btn-outline-secondary" type="button" onclick="togglePasswordVisibility('regPasswordConfirm', this)" aria-label="顯示或隱藏密碼">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="alert alert-info py-2 px-3 small mb-3 rounded-3">
+                        <i class="bi bi-gift-fill text-warning me-1"></i> 新用戶開戶即贈送 <strong>NT$ 1,000,000</strong> 模擬投資金！
+                    </div>
+                    <button type="submit" class="btn btn-success w-100 py-2 fw-bold rounded-3" id="btnSignUp">
+                        <span class="spinner-border spinner-border-sm me-1 d-none" id="spinnerSignUp"></span>
+                        確認開戶並登入
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <div id="authAlert" class="alert d-none mt-3 mb-0 small" role="alert"></div>
+
+        <!-- Google 登入 / 註冊 -->
+        <div class="d-flex align-items-center my-3">
+            <hr class="flex-grow-1 text-muted">
+            <span class="px-2 text-muted small">或使用第三方帳號</span>
+            <hr class="flex-grow-1 text-muted">
+        </div>
+        <div>
+            <button type="button" class="btn btn-outline-primary w-100 py-2 fw-bold rounded-3" id="btnGoogleLogin" onclick="loginWithGoogle()">
+                <i class="bi bi-google me-2"></i>使用 Google 帳號註冊 / 登入
+            </button>
+        </div>
+
+        {% if is_mock_mode %}
+        <div class="alert alert-warning mt-3 mb-0 small" role="alert">
+            <i class="bi bi-hdd-fill me-1"></i>
+            {% if firebase_error %}
+                Firebase 雲端專案無法存取（已自動切換為本地模擬資料庫 <code>local_dev_store.json</code>，可正常註冊、登入與交易）。
+            {% else %}
+                目前運行於本地模擬資料庫模式 (<code>local_dev_store.json</code>)。
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {% if enable_demo_login %}
+        <!-- 快速體驗示範帳號 -->
+        <div class="mt-3">
+            <button type="button" class="btn btn-outline-secondary btn-sm w-100 py-2 rounded-3" id="btnDemoLogin" onclick="loginWithDemoAccount()">
+                <i class="bi bi-lightning-charge-fill text-warning me-1"></i> 免設定快速體驗 (示範帳號)
+            </button>
+        </div>
+        {% endif %}
+
+        <div class="mt-3 pt-3 border-top text-center small">
+            <a href="{{ url_for('guide') }}" class="text-decoration-none fw-semibold">
+                <i class="bi bi-book-half me-1"></i>第一次接觸台股？先看新手使用說明與交易規則 →
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<!-- Firebase 10 Compat SDK -->
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+
+<script>
+    const isMockMode = {{ is_mock_mode | default(false) | tojson }};
+    const serverApiKey = {{ web_api_key | tojson }};
+    const activeConfig = {
+        apiKey: serverApiKey || "AIzaSyCr7wuSvgLVFOdW2JuS663qQMNi8QlCpp8",
+        authDomain: "stock-trader-5602a.firebaseapp.com",
+        projectId: "stock-trader-5602a",
+        storageBucket: "stock-trader-5602a.firebasestorage.app",
+        messagingSenderId: "223009231221",
+        appId: "1:223009231221:web:1596c8225c297d9abec33c"
+    };
+    localStorage.removeItem("tw_stock_firebase_config");
+
+    try {
+        if (!firebase.apps.length) {
+            firebase.initializeApp(activeConfig);
+        }
+    } catch (e) {
+        console.error("Firebase 初始化失敗:", e);
+    }
+
+    function togglePasswordVisibility(inputId, btnEl) {
+        const input = document.getElementById(inputId);
+        if (!input) return;
+        const isPassword = input.type === "password";
+        input.type = isPassword ? "text" : "password";
+        const icon = btnEl ? btnEl.querySelector("i") : null;
+        if (icon) {
+            icon.className = isPassword ? "bi bi-eye-slash" : "bi bi-eye";
+        }
+    }
+
+    function showAlert(msg, type = "danger") {
+        const el = document.getElementById("authAlert");
+        el.className = `alert alert-${type} mt-3 mb-0 small`;
+        el.textContent = msg;
+        el.classList.remove("d-none");
+    }
+
+    async function parseJsonResponse(res) {
+        const text = await res.text();
+        try {
+            return JSON.parse(text);
+        } catch (err) {
+            throw new Error(`伺服器回傳非 JSON 回應 (HTTP ${res.status})`);
+        }
+    }
+
+    async function loginWithGoogle() {
+        if (isMockMode) {
+            showAlert("目前處於本地模擬資料庫模式，無法使用 Google 雲端登入，請改用 Email 註冊或示範帳號。", "warning");
+            return;
+        }
+        const btn = document.getElementById("btnGoogleLogin");
+        const originalHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> 正在開啟 Google 登入...';
+        try {
+            const provider = new firebase.auth.GoogleAuthProvider();
+            provider.setCustomParameters({ prompt: "select_account" });
+            const result = await firebase.auth().signInWithPopup(provider);
+            const idToken = await result.user.getIdToken();
+            await sendTokenToBackend(idToken);
+        } catch (err) {
+            console.error(err);
+            let msg = err.message || "Google 登入失敗";
+            if (err.code === "auth/popup-closed-by-user") {
+                msg = "已取消 Google 登入視窗。";
+            } else if (err.code === "auth/popup-blocked") {
+                msg = "瀏覽器封鎖了彈出視窗，請允許彈出視窗後重試。";
+            } else if (err.code === "auth/unauthorized-domain") {
+                msg = `目前網域 (${window.location.hostname}) 尚未加入 Firebase 授權網域，請改用 localhost 或於 Firebase Console > Authentication > Settings > Authorized domains 加入此網域。`;
+            } else if (err.code === "auth/operation-not-allowed") {
+                msg = "Firebase 尚未啟用 Google 登入提供者，請確認已部署 auth 設定。";
+            } else if (err.code === "auth/account-exists-with-different-credential") {
+                msg = "此 Email 已使用其他方式註冊，請改用原方式登入。";
+            }
+            showAlert(msg, "danger");
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = originalHtml;
+        }
+    }
+
+    async function loginWithDemoAccount() {
+        const btn = document.getElementById("btnDemoLogin");
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> 正在載入示範帳戶...';
+        try {
+            const res = await fetch("{{ url_for('demo_login') }}", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: "{}"
+            });
+            const data = await parseJsonResponse(res);
+            if (data.success) {
+                showAlert("示範帳號登入成功！即將前往儀表板...", "success");
+                window.location.href = data.redirect || "{{ url_for('index') }}";
+            } else {
+                showAlert(data.message || "示範登入失敗", "danger");
+            }
+        } catch (e) {
+            showAlert("連線失敗: " + e.message, "danger");
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="bi bi-lightning-charge-fill text-warning me-1"></i> 免設定快速體驗 (示範帳號)';
+        }
+    }
+
+    async function sendTokenToBackend(idToken) {
+        try {
+            const res = await fetch("{{ url_for('session_login') }}", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ idToken: idToken })
+            });
+            const data = await parseJsonResponse(res);
+            if (data.success) {
+                showAlert("登入成功！正在導向儀表板...", "success");
+                window.location.href = data.redirect || "{{ url_for('index') }}";
+            } else {
+                showAlert(data.message || "登入驗證失敗", "danger");
+            }
+        } catch (err) {
+            showAlert("連線至後端伺服器失敗: " + err.message, "danger");
+        }
+    }
+
+    async function loginViaBackend(email, password) {
+        try {
+            const res = await fetch("{{ url_for('api_backend_login') }}", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email: email, password: password })
+            });
+            const data = await parseJsonResponse(res);
+            if (data.success) {
+                showAlert("登入成功！正在導向儀表板...", "success");
+                window.location.href = data.redirect || "{{ url_for('index') }}";
+                return true;
+            } else {
+                showAlert(data.message || "登入失敗", "danger");
+                return false;
+            }
+        } catch (e) {
+            showAlert("連線失敗: " + e.message, "danger");
+            return false;
+        }
+    }
+
+    // 登入事件處理
+    document.getElementById("formSignIn").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const email = document.getElementById("loginEmail").value.trim();
+        const password = document.getElementById("loginPassword").value;
+        const btn = document.getElementById("btnSignIn");
+        const spinner = document.getElementById("spinnerSignIn");
+
+        btn.disabled = true;
+        spinner.classList.remove("d-none");
+
+        try {
+            if (isMockMode || !activeConfig.apiKey || activeConfig.apiKey.includes("DemoStockTraderApiKey")) {
+                await loginViaBackend(email, password);
+                return;
+            }
+            const userCred = await firebase.auth().signInWithEmailAndPassword(email, password);
+            const idToken = await userCred.user.getIdToken();
+            await sendTokenToBackend(idToken);
+        } catch (err) {
+            console.error(err);
+            if (err.code === "auth/api-key-not-valid" || err.code === "auth/invalid-api-key") {
+                const ok = await loginViaBackend(email, password);
+                if (!ok) {
+                    showAlert("前端 API Key 無效，請確認系統 FIREBASE_WEB_API_KEY 設定。", "danger");
+                }
+            } else {
+                let msg = err.message;
+                if (err.code === "auth/invalid-credential" || err.code === "auth/wrong-password" || err.code === "auth/user-not-found") {
+                    msg = "電子郵件或密碼不正確，請重新檢查。";
+                }
+                showAlert(msg, "danger");
+            }
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add("d-none");
+        }
+    });
+
+    async function registerViaBackend(email, password) {
+        try {
+            const res = await fetch("{{ url_for('api_register') }}", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email: email, password: password })
+            });
+            const data = await parseJsonResponse(res);
+            if (data.success) {
+                showAlert("註冊成功！正在為您準備帳戶...", "success");
+                window.location.href = data.redirect || "{{ url_for('index') }}";
+            } else {
+                showAlert(data.message || "註冊失敗", "danger");
+            }
+        } catch (err) {
+            showAlert("連線伺服器失敗: " + err.message, "danger");
+        }
+    }
+
+    // 註冊事件處理
+    document.getElementById("formSignUp").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const email = document.getElementById("regEmail").value.trim();
+        const password = document.getElementById("regPassword").value;
+        const confirmPassword = document.getElementById("regPasswordConfirm").value;
+        const btn = document.getElementById("btnSignUp");
+        const spinner = document.getElementById("spinnerSignUp");
+
+        if (password !== confirmPassword) {
+            showAlert("兩次輸入的密碼不一致！", "warning");
+            return;
+        }
+
+        btn.disabled = true;
+        spinner.classList.remove("d-none");
+
+        // 若為本地模擬模式或尚未設定真實的前端 Web API Key，直接由後端註冊
+        if (isMockMode || !activeConfig.apiKey || activeConfig.apiKey.includes("DemoStockTraderApiKey")) {
+            await registerViaBackend(email, password);
+            btn.disabled = false;
+            spinner.classList.add("d-none");
+            return;
+        }
+
+        try {
+            const userCred = await firebase.auth().createUserWithEmailAndPassword(email, password);
+            const idToken = await userCred.user.getIdToken();
+            await sendTokenToBackend(idToken);
+        } catch (err) {
+            console.error(err);
+            if (err.code === "auth/api-key-not-valid" || err.code === "auth/invalid-api-key") {
+                // 自動轉交後端註冊救援
+                await registerViaBackend(email, password);
+            } else {
+                let msg = err.message;
+                if (err.code === "auth/email-already-in-use") {
+                    msg = "此電子郵件已被註冊，請直接使用登入分頁。";
+                } else if (err.code === "auth/weak-password") {
+                    msg = "密碼強度不足，請使用至少 6 個字元的密碼。";
+                } else if (err.code === "auth/operation-not-allowed") {
+                    msg = "Firebase 尚未啟用 Email/Password 登入，請至 Firebase Console > Authentication > Sign-in method 開啟。";
+                }
+                showAlert(msg, "danger");
+            }
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add("d-none");
+        }
+    });
+</script>
+{% endblock %}

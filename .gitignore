@@ -1,0 +1,18 @@
+# Firebase 私密金鑰
+serviceAccountKey.json
+
+# 本地暫存或快取
+local_dev_store.json
+__pycache__/
+*.pyc
+.env
+.venv/
+
+# 測試快取與暫存檔
+.pytest_cache/
+~$*
+
+# 報告簡報與 PDF（不推送至 GitHub）
+*.pptx
+*.pdf
+期末報告_NotebookLM資料集/

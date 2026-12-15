@@ -1,0 +1,594 @@
+{% extends "base.html" %}
+
+{% block title %}投資組合總覽{% endblock %}
+
+{% block styles %}
+<style>
+    .metric-card {
+        transition: transform 0.16s ease, box-shadow 0.16s ease;
+        position: relative;
+        overflow: hidden;
+    }
+    .metric-card:hover {
+        transform: translateY(-2px);
+        box-shadow: var(--card-shadow-hover);
+    }
+    .metric-title {
+        font-size: 0.78rem;
+        color: var(--text-muted);
+        font-weight: 600;
+        letter-spacing: 0.04em;
+    }
+    .metric-val {
+        font-size: 1.65rem;
+        font-weight: 700;
+        line-height: 1.2;
+    }
+    .metric-icon {
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .alloc-bar {
+        height: 12px;
+        border-radius: 999px;
+        overflow: hidden;
+        background-color: var(--bg-subtle);
+        display: flex;
+        gap: 2px;
+    }
+    .alloc-seg {
+        height: 100%;
+        transition: width 0.35s ease;
+    }
+    .alloc-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 3px;
+        display: inline-block;
+    }
+    .mini-progress {
+        height: 5px;
+        border-radius: 999px;
+        background-color: var(--bg-subtle);
+        overflow: hidden;
+        width: 72px;
+        margin-left: auto;
+    }
+    .mini-progress-bar {
+        height: 100%;
+        background-color: var(--accent);
+        border-radius: 999px;
+    }
+    .stock-link {
+        color: var(--text-main);
+        text-decoration: none;
+        transition: color 0.14s ease;
+    }
+    .stock-link:hover {
+        color: var(--accent);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container py-3" style="max-width: 1400px;">
+    <!-- 頂部標題與快捷交易按鈕 -->
+    <div class="d-flex justify-content-between align-items-center mb-3 gap-2">
+        <h4 class="fw-bold mb-0">
+            <i class="bi bi-pie-chart-fill me-2 text-primary"></i>投資組合總覽
+        </h4>
+        <a href="{{ url_for('trade') }}" class="btn btn-primary btn-sm px-3 shadow-sm rounded-3 text-nowrap">
+            <i class="bi bi-lightning-charge-fill me-1"></i>前往下單
+        </a>
+    </div>
+
+    {% set _total_return = total_return | default(0) %}
+    {% set _total_return_pct = total_return_percent | default(0) %}
+    {% set _cash_weight = cash_weight_pct | default(100.0) %}
+    {% set _stock_weight = stock_weight_pct | default(0.0) %}
+    {% set _total_cost = total_cost_basis | default(0) %}
+
+    <!-- 核心數據統計卡片 (四欄) -->
+    <div class="row g-3 mb-4">
+        <!-- 總資產淨值 & 累計總損益 -->
+        <div class="col-sm-6 col-lg-3">
+            <div class="card metric-card h-100 p-3">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="metric-title">總資產淨值</span>
+                    <span class="metric-icon bg-primary bg-opacity-10 text-primary">
+                        <i class="bi bi-bank fs-5"></i>
+                    </span>
+                </div>
+                <div class="metric-val mono">
+                    NT$ {{ "{:,.0f}".format(total_assets) }}
+                </div>
+                <div class="small mt-2 d-flex align-items-center justify-content-between">
+                    <span class="text-muted">較初始百萬本金</span>
+                    <span class="mono fw-bold {% if _total_return > 0 %}text-up{% elif _total_return < 0 %}text-down{% else %}text-muted{% endif %}">
+                        {% if _total_return > 0 %}+{% endif %}{{ "{:,.0f}".format(_total_return) }} ({% if _total_return_pct > 0 %}+{% endif %}{{ "{:.2f}".format(_total_return_pct) }}%)
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 交割戶現金餘額 & 可用購買力 -->
+        <div class="col-sm-6 col-lg-3">
+            <div class="card metric-card h-100 p-3">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="metric-title">交割戶餘額 (T+2 扣款)</span>
+                    <span class="metric-icon bg-info bg-opacity-10 text-info">
+                        <i class="bi bi-cash-stack fs-5"></i>
+                    </span>
+                </div>
+                <div class="metric-val mono">
+                    NT$ {{ "{:,.0f}".format(cash_balance) }}
+                </div>
+                {% set _avail_cash = available_cash | default(cash_balance) %}
+                {% set _t2_net = t2_net_settlement | default(0.0) %}
+                {% set _reserved_cash = reserved_cash | default(0.0) %}
+                <div class="small fw-semibold mono mt-1 text-primary">
+                    可用購買力 NT$ {{ "{:,.0f}".format(_avail_cash) }}
+                </div>
+                {% if _t2_net != 0 %}
+                <div class="small mono mt-1 {% if _t2_net > 0 %}text-up{% else %}text-down{% endif %}">
+                    T+2 待交割淨額 {% if _t2_net > 0 %}+{% endif %}NT$ {{ "{:,.0f}".format(_t2_net) }}
+                </div>
+                {% endif %}
+                {% if _reserved_cash > 0 %}
+                <div class="small text-warning fw-semibold mono mt-1">
+                    <i class="bi bi-lock-fill me-1"></i>買單圈存中 NT$ {{ "{:,.0f}".format(_reserved_cash) }}
+                </div>
+                {% endif %}
+                <div class="mt-2">
+                    <div class="d-flex justify-content-between small text-muted mb-1">
+                        <span>淨現金佔比</span>
+                        <span class="mono fw-semibold">{{ "{:.1f}".format(_cash_weight) }}%</span>
+                    </div>
+                    <div class="progress" style="height: 5px;">
+                        <div class="progress-bar bg-info" role="progressbar" style="width: {{ _cash_weight }}%"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 股票總市值 & 總成本 -->
+        <div class="col-sm-6 col-lg-3">
+            <div class="card metric-card h-100 p-3">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="metric-title">股票持倉市值</span>
+                    <span class="metric-icon bg-warning bg-opacity-10 text-warning">
+                        <i class="bi bi-layers-fill fs-5"></i>
+                    </span>
+                </div>
+                <div class="metric-val mono">
+                    NT$ {{ "{:,.0f}".format(total_stock_value) }}
+                </div>
+                <div class="small mt-2 d-flex justify-content-between">
+                    <span class="text-muted">成本 NT$ {{ "{:,.0f}".format(_total_cost) }}</span>
+                    <span class="mono fw-semibold text-primary">佔比 {{ "{:.1f}".format(_stock_weight) }}%</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 持倉未實現損益 (台股顏色規則：紅賺綠賠) -->
+        <div class="col-sm-6 col-lg-3">
+            <div class="card metric-card h-100 p-3 {% if total_unrealized_pnl > 0 %}bg-up-light border-danger{% elif total_unrealized_pnl < 0 %}bg-down-light border-success{% endif %}">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="metric-title">持倉未實現損益</span>
+                    <span class="metric-icon {% if total_unrealized_pnl > 0 %}bg-danger bg-opacity-10 text-up{% elif total_unrealized_pnl < 0 %}bg-success bg-opacity-10 text-down{% else %}bg-secondary bg-opacity-10 text-secondary{% endif %}">
+                        <i class="bi bi-graph-up-arrow fs-5"></i>
+                    </span>
+                </div>
+                <div class="metric-val mono {% if total_unrealized_pnl > 0 %}text-up{% elif total_unrealized_pnl < 0 %}text-down{% else %}text-muted{% endif %}">
+                    {% if total_unrealized_pnl > 0 %}+{% endif %}NT$ {{ "{:,.0f}".format(total_unrealized_pnl) }}
+                </div>
+                <div class="small fw-bold mt-2 {% if total_unrealized_pnl > 0 %}text-up{% elif total_unrealized_pnl < 0 %}text-down{% else %}text-muted{% endif %}">
+                    未實現報酬率: {% if total_pnl_percent > 0 %}+{% endif %}{{ "{:.2f}".format(total_pnl_percent) }}%
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 資產配置視覺化分布條 -->
+    {% set palette = ['#2563eb', '#e11d48', '#f59e0b', '#8b5cf6', '#06b6d4', '#ec4899', '#6366f1'] %}
+    <div class="card p-3 mb-3" data-section="Portfolio Allocation">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <span class="small fw-bold text-muted">
+                <i class="bi bi-bar-chart-steps me-1 text-primary"></i>資產配置
+            </span>
+            <span class="small text-muted mono">
+                持股 {{ holdings|length }} 檔 ({{ "{:.1f}".format(_stock_weight) }}%) · 現金 ({{ "{:.1f}".format(_cash_weight) }}%)
+            </span>
+        </div>
+        <div class="alloc-bar mb-2">
+            {% for h in holdings %}
+                {% set seg_color = palette[loop.index0 % (palette|length)] %}
+                <div class="alloc-seg" style="width: {{ h.weight_pct | default(0) }}%; background-color: {{ seg_color }};" title="{{ h.display_name }} ({{ h.weight_pct | default(0) }}%)"></div>
+            {% endfor %}
+            {% if _cash_weight > 0 %}
+                <div class="alloc-seg" style="width: {{ _cash_weight }}%; background-color: #64748b;" title="可用現金 ({{ _cash_weight }}%)"></div>
+            {% endif %}
+        </div>
+        <div class="d-flex flex-wrap gap-3 small">
+            {% for h in holdings %}
+                {% set seg_color = palette[loop.index0 % (palette|length)] %}
+                <div class="d-inline-flex align-items-center gap-1">
+                    <span class="alloc-dot" style="background-color: {{ seg_color }};"></span>
+                    <span>{{ h.display_name }}</span>
+                    <span class="mono text-muted">{{ "{:.1f}".format(h.weight_pct | default(0)) }}%</span>
+                </div>
+            {% endfor %}
+            <div class="d-inline-flex align-items-center gap-1">
+                <span class="alloc-dot" style="background-color: #64748b;"></span>
+                <span>可用現金</span>
+                <span class="mono text-muted">{{ "{:.1f}".format(_cash_weight) }}%</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- T+2 交割款項日程表 -->
+    {% if t2_schedule %}
+    <div class="card mb-3 border-info border-opacity-50" id="t2ScheduleCard">
+        <div class="card-header py-2 px-3 d-flex justify-content-between align-items-center">
+            <h6 class="fw-bold mb-0">
+                <i class="bi bi-calendar2-check me-2 text-info"></i>T+2 交割日程
+            </h6>
+            <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 rounded-pill">T+2 09:00 交割</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th class="ps-4">預計交割日</th>
+                        <th>對應成交日 (T日)</th>
+                        <th class="text-center">成交筆數</th>
+                        <th class="text-end">買進應付交割款</th>
+                        <th class="text-end">賣出應收交割款</th>
+                        <th class="text-end">當日軋差淨額</th>
+                        <th class="text-end">交割後預估餘額</th>
+                        <th class="text-center pe-4">狀態</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in t2_schedule %}
+                    <tr>
+                        <td class="ps-4 fw-bold mono">{{ item.settlement_due_iso }}</td>
+                        <td class="small mono text-muted">{{ item.trade_dates | join(', ') }}</td>
+                        <td class="text-center mono">{{ item.tx_count }} 筆</td>
+                        <td class="text-end mono text-down">
+                            {% if item.buy_payable > 0 %}-NT$ {{ "{:,.0f}".format(item.buy_payable) }}{% else %}-{% endif %}
+                        </td>
+                        <td class="text-end mono text-up">
+                            {% if item.sell_receivable > 0 %}+NT$ {{ "{:,.0f}".format(item.sell_receivable) }}{% else %}-{% endif %}
+                        </td>
+                        <td class="text-end mono fw-bold {% if item.net_amount > 0 %}text-up{% elif item.net_amount < 0 %}text-down{% endif %}">
+                            {% if item.net_amount > 0 %}+{% endif %}NT$ {{ "{:,.0f}".format(item.net_amount) }}
+                        </td>
+                        <td class="text-end mono fw-bold {% if item.projected_bank_balance < 0 %}text-danger{% endif %}">
+                            NT$ {{ "{:,.0f}".format(item.projected_bank_balance) }}
+                        </td>
+                        <td class="text-center pe-4">
+                            <span class="badge bg-warning text-dark rounded-pill">待 T+2 09:00 交割</span>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- 掛單中委託單 -->
+    {% if active_orders %}
+    <div class="card mb-4 border-warning border-opacity-50" id="activeOrdersCard">
+        <div class="card-header py-3 d-flex justify-content-between align-items-center">
+            <h5 class="fw-bold mb-0">
+                <i class="bi bi-hourglass-split me-2 text-warning"></i>掛單中委託單
+            </h5>
+            <span class="badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25 rounded-pill">{{ active_orders|length }} 筆排隊中</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th class="ps-4">委託時間</th>
+                        <th>標的</th>
+                        <th class="text-center">買賣 / 單位</th>
+                        <th class="text-center">條件</th>
+                        <th class="text-end">委託價</th>
+                        <th class="text-end">已成 / 委託股數</th>
+                        <th class="text-end">圈存金額</th>
+                        <th>狀態說明</th>
+                        <th class="text-center pe-4">操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for o in active_orders %}
+                    <tr>
+                        <td class="ps-4 text-muted small mono">{{ o.created_at_iso }}</td>
+                        <td>
+                            <a href="{{ url_for('trade', symbol=o.clean_code | default(o.symbol)) }}" class="stock-link fw-bold">
+                                {{ o.display_name | default(o.symbol) }}
+                            </a>
+                            <span class="badge bg-secondary bg-opacity-10 text-secondary border mono ms-1">{{ o.symbol }}</span>
+                        </td>
+                        <td class="text-center">
+                            {% if o.side == 'BUY' %}
+                                <span class="badge badge-up rounded-pill">買進</span>
+                            {% else %}
+                                <span class="badge badge-down rounded-pill">賣出</span>
+                            {% endif %}
+                            <span class="badge bg-secondary bg-opacity-10 text-secondary border ms-1">{{ '零股' if o.odd_lot else '整股' }}</span>
+                        </td>
+                        <td class="text-center small mono">{{ '限價' if o.order_type == 'LIMIT' else '市價' }} / {{ o.time_in_force }}</td>
+                        <td class="text-end mono fw-bold">
+                            {% if o.limit_price is not none %}NT$ {{ "{:,.2f}".format(o.limit_price) }}{% else %}市價{% endif %}
+                        </td>
+                        <td class="text-end mono">{{ "{:,.0f}".format(o.filled_quantity|default(0)) }} / {{ "{:,.0f}".format(o.requested_quantity) }}</td>
+                        <td class="text-end mono text-warning fw-semibold">
+                            {% if o.reserved_cash %}NT$ {{ "{:,.0f}".format(o.reserved_cash) }}{% else %}-{% endif %}
+                        </td>
+                        <td class="small text-muted">{{ o.status_note }}</td>
+                        <td class="text-center pe-4">
+                            <button type="button" class="btn btn-outline-danger btn-sm rounded-pill px-3" onclick="cancelDashboardOrder('{{ o.id }}', this)">
+                                <i class="bi bi-x-circle me-1"></i>刪單
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- 目前持股明細表 -->
+    <div class="card mb-4">
+        <div class="card-header py-3 d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <h5 class="fw-bold mb-0">
+                    <i class="bi bi-list-check me-2 text-primary"></i>目前庫存持股明細
+                </h5>
+                <span class="badge bg-primary bg-opacity-10 text-primary rounded-pill">{{ holdings|length }} 檔標的</span>
+            </div>
+            {% if holdings %}
+            <div class="input-group input-group-sm" style="max-width: 240px;">
+                <span class="input-group-text surface-subtle"><i class="bi bi-search"></i></span>
+                <input type="text" class="form-control" id="holdingsSearch" placeholder="篩選代號或股名...">
+            </div>
+            {% endif %}
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0" id="holdingsTable">
+                <thead>
+                    <tr>
+                        <th class="ps-4">標的名稱 / 代號</th>
+                        <th class="text-end">持有股數 (張數)</th>
+                        <th class="text-end">平均成本</th>
+                        <th class="text-end">目前市價</th>
+                        <th class="text-end">今日漲跌</th>
+                        <th class="text-end">市值 / 佔比</th>
+                        <th class="text-end pe-4">未實現損益 (報酬率)</th>
+                        <th class="text-center">操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% if holdings %}
+                        {% for h in holdings %}
+                        {% set lots = (h.quantity // 1000) %}
+                        {% set odd = (h.quantity % 1000) %}
+                        <tr data-search="{{ (h.display_name ~ ' ' ~ h.symbol)|lower }}">
+                            <td class="ps-4">
+                                <a href="{{ url_for('trade', symbol=h.clean_code | default(h.symbol)) }}" class="stock-link d-block fw-bold">
+                                    {{ h.display_name }}
+                                </a>
+                                <span class="badge bg-secondary bg-opacity-10 text-secondary border mono">{{ h.symbol }}</span>
+                            </td>
+                            <td class="text-end mono">
+                                <div class="fw-bold">{{ "{:,.0f}".format(h.quantity) }} 股</div>
+                                <div class="text-muted" style="font-size: 0.74rem;">
+                                    {% if lots > 0 and odd > 0 %}
+                                        {{ lots }} 張 {{ odd }} 股
+                                    {% elif lots > 0 %}
+                                        {{ lots }} 張
+                                    {% else %}
+                                        零股 {{ odd }} 股
+                                    {% endif %}
+                                </div>
+                            </td>
+                            <td class="text-end mono">
+                                NT$ {{ "{:,.2f}".format(h.average_cost) }}
+                            </td>
+                            <td class="text-end mono fw-bold">
+                                NT$ {{ "{:,.2f}".format(h.current_price) }}
+                            </td>
+                            <!-- 今日漲跌 (台股規則：紅漲綠跌) -->
+                            <td class="text-end mono">
+                                <span class="{% if h.day_change > 0 %}text-up{% elif h.day_change < 0 %}text-down{% else %}text-muted{% endif %}">
+                                    {% if h.day_change > 0 %}▲ +{% elif h.day_change < 0 %}▼ {% endif %}{{ "{:,.2f}".format(h.day_change) }}
+                                    <div><small>({% if h.day_change_percent > 0 %}+{% endif %}{{ "{:.2f}".format(h.day_change_percent) }}%)</small></div>
+                                </span>
+                            </td>
+                            <td class="text-end mono">
+                                <div class="fw-bold">NT$ {{ "{:,.0f}".format(h.market_value) }}</div>
+                                <div class="d-flex align-items-center justify-content-end gap-2 mt-1">
+                                    <div class="mini-progress">
+                                        <div class="mini-progress-bar" style="width: {{ [h.weight_pct | default(0), 100] | min }}%;"></div>
+                                    </div>
+                                    <span class="text-muted" style="font-size: 0.72rem;">{{ "{:.1f}".format(h.weight_pct | default(0)) }}%</span>
+                                </div>
+                            </td>
+                            <!-- 未實現損益 (台股規則：紅漲綠跌) -->
+                            <td class="text-end pe-4 mono">
+                                <span class="badge {% if h.unrealized_pnl > 0 %}badge-up{% elif h.unrealized_pnl < 0 %}badge-down{% else %}bg-secondary{% endif %} px-2 py-1 rounded-pill">
+                                    {% if h.unrealized_pnl > 0 %}+{% endif %}{{ "{:,.0f}".format(h.unrealized_pnl) }}
+                                    ({{ "{:+.2f}".format(h.unrealized_pnl_percent) }}%)
+                                </span>
+                            </td>
+                            <td class="text-center">
+                                <a href="{{ url_for('trade', symbol=h.clean_code | default(h.symbol)) }}" class="btn btn-outline-primary btn-sm rounded-pill px-3">
+                                    <i class="bi bi-arrow-left-right me-1"></i>下單
+                                </a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    {% else %}
+                        <tr>
+                            <td colspan="8" class="text-center py-4 text-muted">
+                                <div class="fw-semibold mb-2">尚無持股</div>
+                                <div class="d-flex flex-wrap justify-content-center gap-2">
+                                    <a href="{{ url_for('trade', symbol='2330') }}" class="btn btn-outline-primary btn-sm rounded-pill">2330 台積電</a>
+                                    <a href="{{ url_for('trade', symbol='0050') }}" class="btn btn-outline-primary btn-sm rounded-pill">0050 元大台灣50</a>
+                                    <a href="{{ url_for('trade', symbol='2454') }}" class="btn btn-outline-primary btn-sm rounded-pill">2454 聯發科</a>
+                                    <a href="{{ url_for('trade', symbol='00878') }}" class="btn btn-outline-primary btn-sm rounded-pill">00878 國泰高股息</a>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 近期交易紀錄明細 -->
+    {% if transactions %}
+    <div class="card">
+        <div class="card-header py-3 d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2">
+            <h5 class="fw-bold mb-0">
+                <i class="bi bi-clock-history me-2 text-primary"></i>近期成交歷史紀錄
+            </h5>
+            <div class="btn-group btn-group-sm" role="group" aria-label="交易類型篩選" id="txTypeFilterGroup">
+                <button type="button" class="btn btn-primary active" data-tx-filter="ALL">全部</button>
+                <button type="button" class="btn btn-outline-secondary" data-tx-filter="BUY">買進</button>
+                <button type="button" class="btn btn-outline-secondary" data-tx-filter="SELL">賣出</button>
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0" id="txTable">
+                <thead>
+                    <tr>
+                        <th class="ps-4">交易時間</th>
+                        <th>標的名稱 / 代號</th>
+                        <th class="text-center">買賣別</th>
+                        <th class="text-end">成交單價</th>
+                        <th class="text-end">成交數量</th>
+                        <th class="text-end">手續費 / 稅</th>
+                        <th class="text-end">實付 / 實收淨額</th>
+                        <th class="text-center">T+2 交割狀態</th>
+                        <th class="text-end pe-4">已實現損益</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for tx in transactions %}
+                    <tr data-tx-type="{{ tx.type }}">
+                        <td class="ps-4 text-muted small mono">{{ tx.timestamp }}</td>
+                        <td>
+                            <a href="{{ url_for('trade', symbol=tx.clean_code | default(tx.symbol)) }}" class="stock-link fw-semibold">
+                                {{ tx.display_name | default(tx.symbol) }}
+                            </a>
+                            {% if tx.display_name and tx.display_name != tx.symbol %}
+                            <span class="badge bg-secondary bg-opacity-10 text-secondary border mono ms-1">{{ tx.symbol }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-center">
+                            {% if tx.type == 'BUY' %}
+                                <span class="badge badge-up px-2 py-1 rounded-pill">買進</span>
+                            {% else %}
+                                <span class="badge badge-down px-2 py-1 rounded-pill">賣出</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end mono">NT$ {{ "{:,.2f}".format(tx.price) }}</td>
+                        <td class="text-end mono">{{ "{:,.0f}".format(tx.quantity) }} 股</td>
+                        <td class="text-end mono small text-muted">
+                            NT$ {{ "{:,.0f}".format(tx.fee|default(0)) }}{% if tx.tax %} / {{ "{:,.0f}".format(tx.tax) }}{% endif %}
+                        </td>
+                        <td class="text-end mono fw-bold">NT$ {{ "{:,.0f}".format(tx.net_amount|default(tx.total_amount)) }}</td>
+                        <td class="text-center">
+                            {% set st_t2 = tx.settlement_status | default('SETTLED') %}
+                            {% if st_t2 == 'PENDING_T2' %}
+                                <span class="badge bg-warning text-dark rounded-pill" title="預計 {{ tx.settlement_due_iso }}">待交割 ({{ tx.settlement_date[5:] }})</span>
+                            {% elif st_t2 == 'DEFAULTED' %}
+                                <span class="badge bg-danger rounded-pill">違約交割</span>
+                            {% else %}
+                                <span class="badge bg-success bg-opacity-75 rounded-pill">已交割</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end pe-4 mono">
+                            {% if tx.realized_pnl is not none and tx.realized_pnl is defined %}
+                                <span class="fw-bold {% if tx.realized_pnl > 0 %}text-up{% elif tx.realized_pnl < 0 %}text-down{% else %}text-muted{% endif %}">
+                                    {% if tx.realized_pnl > 0 %}+{% endif %}NT$ {{ "{:,.0f}".format(tx.realized_pnl) }}
+                                </span>
+                            {% else %}
+                                <span class="text-muted small">-</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    (function () {
+        var searchInput = document.getElementById('holdingsSearch');
+        if (searchInput) {
+            searchInput.addEventListener('input', function () {
+                var q = this.value.trim().toLowerCase();
+                var rows = document.querySelectorAll('#holdingsTable tbody tr[data-search]');
+                rows.forEach(function (tr) {
+                    var key = tr.getAttribute('data-search') || '';
+                    tr.style.display = (!q || key.indexOf(q) !== -1) ? '' : 'none';
+                });
+            });
+        }
+
+        var filterBtns = document.querySelectorAll('#txTypeFilterGroup button[data-tx-filter]');
+        if (filterBtns.length) {
+            filterBtns.forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var targetType = this.getAttribute('data-tx-filter');
+                    filterBtns.forEach(function (b) {
+                        var active = b.getAttribute('data-tx-filter') === targetType;
+                        b.classList.toggle('btn-primary', active);
+                        b.classList.toggle('active', active);
+                        b.classList.toggle('btn-outline-secondary', !active);
+                    });
+                    document.querySelectorAll('#txTable tbody tr[data-tx-type]').forEach(function (tr) {
+                        var rowType = tr.getAttribute('data-tx-type');
+                        tr.style.display = (targetType === 'ALL' || rowType === targetType) ? '' : 'none';
+                    });
+                });
+            });
+        }
+    })();
+    async function cancelDashboardOrder(orderId, btnEl) {
+        if (btnEl) btnEl.disabled = true;
+        try {
+            const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/cancel`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: '{}'
+            });
+            const data = await res.json();
+            if (data.success) {
+                window.location.reload();
+            } else {
+                alert(data.message || '刪單失敗');
+                if (btnEl) btnEl.disabled = false;
+            }
+        } catch (err) {
+            alert('連線失敗: ' + err.message);
+            if (btnEl) btnEl.disabled = false;
+        }
+    }
+</script>
+{% endblock %}
