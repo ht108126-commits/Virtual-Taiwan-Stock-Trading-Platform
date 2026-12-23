@@ -12,7 +12,8 @@ __pycache__/
 .pytest_cache/
 ~$*
 
-# 報告簡報與 PDF（不推送至 GitHub）
+# 報告簡報與 PDF（僅推送最終期末簡報）
 *.pptx
 *.pdf
+!台股模擬交易平台_期末簡報.pdf
 期末報告_NotebookLM資料集/
